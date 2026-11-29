@@ -71,6 +71,13 @@
       ? new Date(window.DSL_LAST_DATA_UPDATE_AT).toLocaleString('ja-JP')
       : '未取得';
     const content = document.getElementById('modalContent');
+    const today = new Date().toISOString().slice(0, 10);
+    const adminTools = authenticated
+      ? '<div class="device-playlist-tools"><p>Spotifyプレイリスト</p>' +
+        '<button id="deviceCreate75Playlist" class="btn device-playlist-button"><i class="fa-brands fa-spotify"></i><span><b>75分プレイリスト</b><small>登録中の曲から作成</small></span></button>' +
+        '<div class="device-playlist-date"><input id="devicePlaylistDate" type="date" value="' + today + '"><button id="deviceCreateDatePlaylist" class="btn device-playlist-button"><i class="fa-solid fa-calendar-day"></i><span><b>日付指定</b><small>その日の在籍曲から作成</small></span></button></div>' +
+        '<button id="deviceSpotifyReconnect" class="btn device-spotify-reconnect"><i class="fa-solid fa-rotate"></i>Spotify接続を更新</button></div>'
+      : '<a class="device-admin-action" href="admin.html"><i class="fa-solid fa-shield-halved"></i>この端末を管理者認証</a>';
     content.innerHTML =
       '<div class="pr-10"><p class="text-[10px] text-emerald-300 font-black">端末設定</p>' +
       '<h3 class="text-xl font-black mt-1">DailySoundLog</h3></div>' +
@@ -78,10 +85,14 @@
       '<div class="device-setting-row"><span>DataBank最終更新</span><b>' + esc(updated) + '</b></div>' +
       '<div class="device-setting-row"><span>管理端末</span><b>' + (authenticated ? '認証済み' : '未認証') + '</b></div>' +
       '<button id="deviceRefreshButton" class="btn w-full py-3 rounded-lg border border-zinc-800 bg-zinc-900 text-xs font-black"><i class="fa-solid fa-rotate mr-1"></i>最新データを取得</button>' +
-      '<a class="device-admin-action" href="admin.html"><i class="fa-solid fa-shield-halved"></i>' +
-      (authenticated ? '管理画面を開く' : 'この端末を管理者認証') + '</a></div>';
+      adminTools + '</div>';
     document.getElementById('modal').classList.remove('opacity-0', 'pointer-events-none');
     document.getElementById('deviceRefreshButton').onclick = () => init({ force: true, reason: 'manual' });
+    if (authenticated && window.DSL_PUBLIC_PLAYLISTS) {
+      document.getElementById('deviceCreate75Playlist').onclick = () => window.DSL_PUBLIC_PLAYLISTS.openSeventyFive();
+      document.getElementById('deviceCreateDatePlaylist').onclick = () => window.DSL_PUBLIC_PLAYLISTS.openDate(document.getElementById('devicePlaylistDate').value);
+      document.getElementById('deviceSpotifyReconnect').onclick = () => window.DSL_PUBLIC_PLAYLISTS.reconnect({ type: 'settings' });
+    }
   }
 
   function ensureAdminSettingsButton() {
@@ -155,7 +166,7 @@
       const start = () => {
         clearTimeout(holdTimer);
         holdTimer = setTimeout(
-          () => openDeviceSettings(!!localStorage.getItem(ADMIN_SESSION_KEY)),
+          () => openDeviceSettings(!!window.DSL_PUBLIC_ADMIN_AUTHENTICATED),
           1200
         );
       };

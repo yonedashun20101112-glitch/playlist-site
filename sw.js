@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261130-migration-final-five-v9';
+const CACHE_NAME = 'dsl-shell-20261130-playlist-api-v10';
 const SHELL = [
   './',
   'index.html',
@@ -7,6 +7,9 @@ const SHELL = [
   'admin.css',
   'admin.js',
   'migration-matcher.js',
+  'spotify-playlists.js',
+  'streaming-services.css',
+  'streaming-services.js',
   'data-sync.js',
   'site.webmanifest',
   'icon-192.png',

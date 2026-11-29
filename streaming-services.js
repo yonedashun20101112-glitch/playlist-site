@@ -12,8 +12,10 @@
   const DEVICE_SESSION_KEY = 'dslAdminDeviceSessionV1';
   const ADMIN_SPOTIFY_KEY = 'dslAdminSpotifyV1';
   const ADMIN_SPOTIFY_CLIENT_KEY = 'dslAdminSpotifyClientId';
+  const SPOTIFY_HANDOFF_KEY = 'dslAdminSpotifyHandoff';
   const MIGRATION_KEY = 'dslSpotifyMigrationPreviewV1';
-  const SPOTIFY_SCOPES = ['playlist-modify-private'];
+  const PLAYLIST_API = window.DSL_SPOTIFY_PLAYLISTS;
+  const SPOTIFY_SCOPES = [PLAYLIST_API.privateScope];
   const ADMIN_MODE = new URLSearchParams(location.search).get('admin') === '1';
   const DEFAULT_CONFIG = {
     clientId: ''
@@ -27,6 +29,7 @@
   let migrationStopRequested = false;
   let migrationRunning = false;
   let inlineAdminAuthorized = false;
+  let spotifyHandoffPolling = false;
 
   function hasInlineAdminAccess() {
     return ADMIN_MODE || inlineAdminAuthorized;
@@ -350,23 +353,33 @@
     }
   }
 
-  async function beginSpotifyAuthorization(pendingAction) {
+  async function beginSpotifyAuthorization(pendingAction, forceConsent = false) {
     if (!streamingConfig.clientId) {
       openSpotifySettings('SpotifyのClient IDを設定すると接続できます。');
       return null;
     }
-    if (navigator.standalone && !confirm('iPhoneのホーム画面版はSafariと認証情報を共有できません。Safariで管理URLを開いて接続してください。続けますか？')) return null;
     const verifier = randomString(72);
-    const state = randomString(24);
+    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    const state = standalone ? 'dslpwa_' + randomString(24) : randomString(24);
+    if (standalone) {
+      try {
+        await adminAction('startSpotifyHandoff', { state, verifier, clientId: streamingConfig.clientId, redirectUri: redirectUri() });
+        storageSet(localStorage, SPOTIFY_HANDOFF_KEY, JSON.stringify({ state, pendingAction: pendingAction || null, startedAt: Date.now() }));
+      } catch (error) {
+        setAuthStatus('error', 'ホーム画面版のSpotify接続を開始できませんでした: ' + error.message);
+        return null;
+      }
+    }
     const request = {
       verifier,
       state,
       pendingAction: pendingAction || null,
       clientId: streamingConfig.clientId,
       redirectUri: redirectUri(),
+      returnMode: ADMIN_MODE ? 'admin' : 'public',
       createdAt: Date.now()
     };
-    if (!storageSet(localStorage, AUTH_KEY, JSON.stringify(request))) {
+    if (!standalone && !storageSet(localStorage, AUTH_KEY, JSON.stringify(request))) {
       setAuthStatus('error', 'Safariのサイトデータを利用できないため接続を開始できません。プライベートブラウズを終了して再試行してください。');
       openSpotifySettings('SafariのサイトデータへPKCE情報を一時保存できませんでした。');
       return null;
@@ -379,11 +392,49 @@
       code_challenge: await codeChallenge(verifier),
       state,
       scope: SPOTIFY_SCOPES.join(' '),
-      show_dialog: 'false'
+      show_dialog: forceConsent ? 'true' : 'false'
     });
     setAuthStatus('pending', 'Spotifyの認証画面から戻るのを待っています。');
     location.assign('https://accounts.spotify.com/authorize?' + parameters.toString());
     return null;
+  }
+
+  async function claimSpotifyHandoff() {
+    const pending = readJson(localStorage, SPOTIFY_HANDOFF_KEY, null);
+    if (!pending) return false;
+    if (!pending.startedAt || Date.now() - pending.startedAt > 20 * 60 * 1000) {
+      storageRemove(localStorage, SPOTIFY_HANDOFF_KEY);
+      setAuthStatus('error', 'Spotify接続の受取期限が切れました。もう一度接続してください。');
+      return false;
+    }
+    try {
+      const result = await adminAction('claimSpotifyHandoff', { state: pending.state });
+      if (result.status === 'pending') return false;
+      storeTokens(result.tokens || {});
+      storageRemove(localStorage, SPOTIFY_HANDOFF_KEY);
+      if (pending.pendingAction) storageSet(localStorage, PENDING_KEY, JSON.stringify(pending.pendingAction));
+      setAuthStatus('success', 'Spotify接続をホーム画面版へ反映しました。');
+      await maybeResumeSpotifyAction();
+      return true;
+    } catch (error) {
+      setAuthStatus('error', 'Spotify接続をホーム画面版へ反映できませんでした: ' + error.message);
+      return false;
+    }
+  }
+
+  function pollSpotifyHandoff() {
+    if (spotifyHandoffPolling || !readJson(localStorage, SPOTIFY_HANDOFF_KEY, null)) return;
+    spotifyHandoffPolling = true;
+    let attempts = 0;
+    const run = async () => {
+      attempts++;
+      if (await claimSpotifyHandoff() || !readJson(localStorage, SPOTIFY_HANDOFF_KEY, null) || attempts >= 30) {
+        spotifyHandoffPolling = false;
+        return;
+      }
+      setTimeout(run, 2000);
+    };
+    run();
   }
 
   async function ensureSpotifyAccess(pendingAction) {
@@ -397,7 +448,7 @@
     const error = parameters.get('error');
     if (!code && !error) return;
     const request = readJson(localStorage, AUTH_KEY, readJson(sessionStorage, AUTH_KEY, {}));
-    const returnUrl = adminUrl();
+    const returnUrl = request.returnMode === 'public' ? redirectUri() : adminUrl();
     if (error) {
       storageRemove(localStorage, AUTH_KEY);
       storageRemove(sessionStorage, AUTH_KEY);
@@ -440,7 +491,7 @@
     storageRemove(sessionStorage, AUTH_KEY);
     if (request.pendingAction) storageSet(localStorage, PENDING_KEY, JSON.stringify(request.pendingAction));
     setAuthStatus('success', 'Spotifyに接続しました。');
-    location.replace(adminUrl('connected'));
+    location.replace(request.returnMode === 'public' ? redirectUri() : adminUrl('connected'));
   }
 
   function wait(milliseconds) {
@@ -468,7 +519,7 @@
       await wait(1500);
       return spotifyApi(path, options, false);
     }
-    if (!response.ok) throw new Error('Spotify APIで処理できませんでした（' + response.status + '）。');
+    if (!response.ok) throw await PLAYLIST_API.responseError(response);
     if (response.status === 204) return {};
     return response.json();
   }
@@ -651,6 +702,19 @@
     return localStorage.getItem(DEVICE_SESSION_KEY) || '';
   }
 
+  async function adminAction(action, payload = {}) {
+    const response = await fetch(GAS_URL, {
+      method: 'POST',
+      mode: 'cors',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, adminSession: adminSession(), ...payload })
+    });
+    const result = await response.json();
+    if (result.status === 'error') throw new Error(result.message || '管理処理に失敗しました。');
+    return result;
+  }
+
   async function endSelectedInlineTracks() {
     const year = $('inputYear').value;
     const selected = [...$('inputOut').selectedOptions].map(option => option.value).filter(Boolean);
@@ -710,7 +774,12 @@
     if (inlineAdminAuthorized) {
       installRegistrationUI();
       installInlineEndButton();
+      installChronicalSpotify();
+      updateChronicalPlaylistAction();
       updateOut();
+      maybeResumeSpotifyAction();
+    } else {
+      updateChronicalPlaylistAction();
     }
   };
 
@@ -1010,8 +1079,8 @@
     const action = $('chronicalPlaylistAction');
     const button = $('chronicalPlaylistButton');
     if (!action || !button) return;
-    action.hidden = !ADMIN_MODE;
-    if (!ADMIN_MODE) return;
+    action.hidden = !hasInlineAdminAccess();
+    if (!hasInlineAdminAccess()) return;
     const small = action.querySelector('small');
     if (small) small.textContent = 'SPOTIFY PLAYLIST';
     button.className = 'btn spotify-playlist-button';
@@ -1025,7 +1094,7 @@
     const count = $('chronicalPlaylistCount');
     const input = $('historyDate');
     if (!panel || !button || !count || !input) return;
-    if (!ADMIN_MODE) {
+    if (!hasInlineAdminAccess()) {
       panel.hidden = true;
       panel.classList.add('hidden');
       return;
@@ -1043,38 +1112,88 @@
     const songs = chronicalTracksForDate(value);
     if (!value) return alert('日付を選択してください。');
     if (!songs.length) return alert('この日に在籍していた曲はありません。');
-    const list = songs.map(song => '<div class="apple-playlist-song">' + cover(song.img) + '<span class="min-w-0"><b class="block text-[10px] truncate">' + esc(song.title) + '</b><span class="block text-[8px] text-zinc-500 truncate">' + esc(song.artist) + '</span></span></div>').join('');
-    showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">SPOTIFY PLAYLIST</p><h3 class="text-xl font-black mt-1">' + esc(chronicalPlaylistTitle(value)) + '</h3><p class="text-xs text-zinc-400 mt-1">この日に在籍していた' + songs.length + '曲を新しい非公開プレイリストとして保存します。</p></div><div class="apple-playlist-preview">' + list + '</div><div id="spotifyPlaylistStatus" class="apple-playlist-status">Spotifyにない曲は照合結果から除外します。</div><button id="spotifyPlaylistConfirm" class="btn spotify-playlist-button w-full"><i class="fa-brands fa-spotify"></i>Spotifyに保存</button>');
-    $('spotifyPlaylistConfirm').onclick = () => createChronicalSpotifyPlaylist(value, songs);
+    openSpotifyPlaylistPreview({
+      name: chronicalPlaylistTitle(value),
+      description: 'DSL クロニカルストリームから作成',
+      songs,
+      pendingAction: { type: 'chronical', date: value }
+    });
   }
 
-  async function createChronicalSpotifyPlaylist(value, songs) {
+  function seventyFiveMinuteTracks() {
+    const active = tracks.filter(song => song.removedDate === 'Active');
+    const selected = [];
+    let duration = 0;
+    for (const song of active) {
+      const master = masters.find(item => songKey(item.title, item.artist) === songKey(song.title, song.artist));
+      const milliseconds = Number((master && master.durationMs) || song.durationMs) || 0;
+      if (milliseconds && duration + milliseconds > 75 * 60 * 1000) continue;
+      selected.push(song);
+      duration += milliseconds;
+    }
+    return selected;
+  }
+
+  function openSeventyFiveSpotifyPreview() {
+    const songs = seventyFiveMinuteTracks();
+    if (!songs.length) return alert('登録中の曲がありません。');
+    openSpotifyPlaylistPreview({
+      name: 'DailySoundLog 75 MINUTES',
+      description: 'DailySoundLogの登録中楽曲から作成',
+      songs,
+      pendingAction: { type: 'playlist75' }
+    });
+  }
+
+  function openPublicDateSpotifyPreview(value) {
+    if (!value) return alert('日付を選択してください。');
+    const songs = chronicalTracksForDate(value);
+    if (!songs.length) return alert('この日に在籍していた曲はありません。');
+    openSpotifyPlaylistPreview({
+      name: chronicalPlaylistTitle(value),
+      description: 'DailySoundLogの日付指定記録から作成',
+      songs,
+      pendingAction: { type: 'chronical', date: value }
+    });
+  }
+
+  function openSpotifyPlaylistPreview(options) {
+    if (!hasInlineAdminAccess()) return alert('この端末の管理者認証を確認できませんでした。');
+    const list = options.songs.map(song => '<div class="apple-playlist-song">' + cover(song.img) + '<span class="min-w-0"><b class="block text-[10px] truncate">' + esc(song.title) + '</b><span class="block text-[8px] text-zinc-500 truncate">' + esc(song.artist) + '</span></span></div>').join('');
+    showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">SPOTIFY PLAYLIST</p><h3 class="text-xl font-black mt-1">' + esc(options.name) + '</h3><p class="text-xs text-zinc-400 mt-1">' + options.songs.length + '曲を新しい非公開プレイリストとして保存します。</p></div><div class="apple-playlist-preview">' + list + '</div><div id="spotifyPlaylistStatus" class="apple-playlist-status">Spotifyにない曲は照合結果から除外します。</div><button id="spotifyPlaylistConfirm" class="btn spotify-playlist-button w-full"><i class="fa-brands fa-spotify"></i>Spotifyに保存</button>');
+    $('spotifyPlaylistConfirm').onclick = () => createSpotifyPlaylist(options);
+  }
+
+  async function createSpotifyPlaylist(options) {
     const button = $('spotifyPlaylistConfirm');
     const status = $('spotifyPlaylistStatus');
     if (!button || button.disabled) return;
+    if (!hasInlineAdminAccess()) {
+      status.textContent = 'この端末の管理者認証を確認できませんでした。ページを更新して再試行してください。';
+      return;
+    }
     button.disabled = true;
     button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>Spotifyに接続中';
     status.textContent = 'Spotify上の曲を照合しています。';
     try {
-      const token = await ensureSpotifyAccess({ type: 'chronical', date: value });
+      const token = await ensureSpotifyAccess(options.pendingAction);
       if (!token) return;
       const resolved = [];
-      for (const song of songs) resolved.push({ song, id: await findSpotifyTrackId(song) });
+      for (const song of options.songs) resolved.push({ song, id: await findSpotifyTrackId(song) });
       const ids = [...new Set(resolved.map(item => item.id).filter(Boolean))];
       const missing = resolved.filter(item => !item.id);
       if (!ids.length) throw new Error('Spotifyで対象曲を確認できませんでした。');
       status.textContent = ids.length + '曲を確認しました。プレイリストを作成しています。';
-      const me = await spotifyApi('/me');
-      const playlist = await spotifyApi('/users/' + encodeURIComponent(me.id) + '/playlists', {
+      const playlist = await spotifyApi(PLAYLIST_API.createPath(), {
         method: 'POST',
         body: JSON.stringify({
-          name: chronicalPlaylistTitle(value),
-          description: 'DSL クロニカルストリームから作成',
+          name: options.name,
+          description: options.description,
           public: false
         })
       });
       for (let index = 0; index < ids.length; index += 100) {
-        await spotifyApi('/playlists/' + encodeURIComponent(playlist.id) + '/tracks', {
+        await spotifyApi(PLAYLIST_API.itemsPath(playlist.id), {
           method: 'POST',
           body: JSON.stringify({ uris: ids.slice(index, index + 100).map(id => 'spotify:track:' + id) })
         });
@@ -1087,9 +1206,21 @@
     } catch (error) {
       status.textContent = error && error.message ? error.message : 'Spotifyプレイリストを作成できませんでした。';
       button.disabled = false;
-      button.innerHTML = '<i class="fa-brands fa-spotify"></i>もう一度試す';
+      if (error && error.needsSpotifyReauthorization) {
+        button.innerHTML = '<i class="fa-brands fa-spotify"></i>Spotifyを再認証';
+        button.onclick = () => beginSpotifyAuthorization(options.pendingAction, true);
+      } else {
+        button.innerHTML = '<i class="fa-brands fa-spotify"></i>もう一度試す';
+        button.onclick = () => createSpotifyPlaylist(options);
+      }
     }
   }
+
+  window.DSL_PUBLIC_PLAYLISTS = {
+    openSeventyFive: openSeventyFiveSpotifyPreview,
+    openDate: openPublicDateSpotifyPreview,
+    reconnect: pendingAction => beginSpotifyAuthorization(pendingAction || { type: 'settings' }, true)
+  };
 
   function matchText(value) {
     return String(value || '').normalize('NFKC').toLowerCase().replace(/[\s\u3000'"`´’‘“”・･.,!?！？:：;；/\\()（）\[\]【】「」『』_-]+/g, '');
@@ -1315,7 +1446,7 @@
   }
 
   async function maybeResumeSpotifyAction() {
-    if (resumingSpotifyAction || !masters.length) return;
+    if (resumingSpotifyAction || !hasInlineAdminAccess() || !masters.length) return;
     const pending = readJson(localStorage, PENDING_KEY, readJson(sessionStorage, PENDING_KEY, null));
     if (!pending) return;
     resumingSpotifyAction = true;
@@ -1326,6 +1457,10 @@
       if (input) input.value = pending.date;
       searchHistory();
       openChronicalSpotifyPreview();
+      const status = $('spotifyPlaylistStatus');
+      if (status) status.textContent = 'Spotifyへの接続が完了しました。保存ボタンを押してください。';
+    } else if (pending.type === 'playlist75') {
+      openSeventyFiveSpotifyPreview();
       const status = $('spotifyPlaylistStatus');
       if (status) status.textContent = 'Spotifyへの接続が完了しました。保存ボタンを押してください。';
     } else if (pending.type === 'registration' && pending.trackId) {
@@ -1357,12 +1492,17 @@
     installChronicalSpotify();
     installAdminPanel();
     updateLinkStatus();
+    pollSpotifyHandoff();
     handleSpotifyCallback().then(maybeResumeSpotifyAction).catch(error => {
       setAuthStatus('error', 'Spotify認証処理でエラーが発生しました: ' + (error.message || error));
     });
     window.addEventListener('pageshow', () => {
       renderAdminStatus();
+      pollSpotifyHandoff();
       maybeResumeSpotifyAction();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pollSpotifyHandoff();
     });
   }
 
