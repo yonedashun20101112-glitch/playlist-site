@@ -22,11 +22,33 @@ async function main() {
   const evaluate = expression => send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
 
   await send('Runtime.enable');
+  await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.__networkWrites = 0;
     window.__networkActions = [];
     const originalFetch = window.fetch.bind(window);
+    if (location.search.includes('residual-80')) {
+      localStorage.setItem('dslAdminDeviceSessionV1','residual-test-session');
+      localStorage.setItem('dslAdminSpotifyV1',JSON.stringify({accessToken:'spotify-test-token',expiresAt:Date.now()+600000,refreshToken:'refresh'}));
+      window.__residualActions = [];
+    }
     window.fetch = (url, options = {}) => {
+      if (location.search.includes('residual-80')) {
+        const text=String(url);let body={};
+        try { body=JSON.parse(options.body||'{}'); } catch (error) {}
+        if (text.includes('script.google.com')) {
+          window.__residualActions.push(body.action||'getData');
+          if (body.action==='adminStatus') return Promise.resolve(new Response(JSON.stringify({status:'success',authenticated:true,sessions:[],sheets:[{connected:true}],currentSessionId:'test'}),{status:200}));
+          if (body.action==='getAdminData') {
+            const makeRows=(start,count)=>{const rows=[Array(21).fill(''),Array(21).fill(''),Array(21).fill('')];for(let i=0;i<count;i++){const index=start+i,row=Array(21).fill('');row[0]='Song '+index;row[1]='Artist';row[6]='01/01';if(index<300){row[14]='spotify-'+index;row[15]='https://open.spotify.com/track/spotify-'+index;}rows.push(row);}return rows;};
+            return Promise.resolve(new Response(JSON.stringify({status:'success',fetchedAt:new Date().toISOString(),tracks2025:makeRows(0,190),tracks2026:makeRows(190,190)}),{status:200}));
+          }
+        }
+        if (text.includes('api.spotify.com/v1/search')) {
+          const query=new URL(text).searchParams.get('q')||'',match=query.match(/Song (\\d+)/),index=match?Number(match[1]):999,item={id:'searched-'+index,name:'Song '+index,duration_ms:200000,popularity:50,artists:[{name:'Artist'}],external_urls:{spotify:'https://open.spotify.com/track/searched-'+index},external_ids:{isrc:'JPSEARCH'+index},album:{name:'Album '+index}};
+          return Promise.resolve(new Response(JSON.stringify({tracks:{items:[item]}}),{status:200}));
+        }
+      }
       if (String(url).includes('script.google.com') && options.method === 'POST') {
         window.__networkWrites++;
         try { window.__networkActions.push(JSON.parse(options.body || '{}').action || ''); } catch (error) {}
@@ -101,6 +123,24 @@ async function main() {
     return {approved:rows.filter(row=>row.approved&&row.selected).length,manual:rows.filter(row=>!row.selected).length};
   })())`)).result.result.value);
   if (approvedAfterReview.approved !== 298 || approvedAfterReview.manual !== 38) throw new Error('bulk approval changed unexpected rows: ' + JSON.stringify(approvedAfterReview));
+
+  await send('Page.navigate', { url: 'http://127.0.0.1:8767/admin.html?v=residual-80' });
+  await new Promise(resolve => setTimeout(resolve, 1600));
+  await evaluate(`(() => {const results=Array.from({length:38},(_,offset)=>{const index=300+offset,selected={id:'candidate-'+index,name:'Song '+index,artist:'Artist',url:'https://open.spotify.com/track/candidate-'+index,isrc:'JPTEST'+index};return {key:'song'+index+'|||artist',title:'Song '+index,artist:'Artist',status:'review',selected:null,candidates:[selected],approved:false};});localStorage.setItem('dslAdminMigrationV1',JSON.stringify({status:'complete',cursor:38,total:38,results,version:2,queryCache:{}}));})()`);
+  const preparedResidual = JSON.parse((await evaluate(`JSON.stringify({session:localStorage.getItem('dslAdminDeviceSessionV1'),spotify:!!JSON.parse(localStorage.getItem('dslAdminSpotifyV1')||'{}').accessToken,mock:Array.isArray(window.__residualActions),total:(JSON.parse(localStorage.getItem('dslAdminMigrationV1'))||{}).total})`)).result.result.value);
+  if (!preparedResidual.session || !preparedResidual.spotify || !preparedResidual.mock || preparedResidual.total !== 38) throw new Error('residual test setup failed: '+JSON.stringify(preparedResidual));
+  await evaluate(`document.getElementById('migrationStart').click()`);
+  for (let attempt=0;attempt<40;attempt++) {
+    const status=(await evaluate(`(JSON.parse(localStorage.getItem('dslAdminMigrationV1'))||{}).status`)).result.result.value;
+    if(status==='complete')break;
+    await new Promise(resolve=>setTimeout(resolve,300));
+  }
+  const residual = JSON.parse((await evaluate(`JSON.stringify((() => {
+    const migration=JSON.parse(localStorage.getItem('dslAdminMigrationV1'));
+    return {total:migration.total,excluded:migration.excludedMatched,reused:migration.results.filter(row=>row.lookupSource==='reused').length,searched:migration.results.filter(row=>row.lookupSource==='searched').length,results:migration.results.length,writeActions:(window.__residualActions||[]).filter(action=>['applySpotifyMigration','updateSong','updateStreaming'].includes(action))};
+  })())`)).result.result.value);
+  if (residual.total !== 80 || residual.excluded !== 300 || residual.results !== 80 || residual.reused !== 38 || residual.searched !== 42) throw new Error('residual migration scope is incorrect: '+JSON.stringify(residual));
+  if (residual.writeActions.length) throw new Error('residual preview wrote to DataBank: '+residual.writeActions.join(','));
   console.log('Migration UI preview tests passed');
   socket.close();
 }
