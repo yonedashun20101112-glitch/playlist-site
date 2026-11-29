@@ -83,7 +83,7 @@ Webアプリの実行ユーザー、アクセス権、URLは既存デプロイ�
 - クロニカルストリームの日付プレイリストをSpotifyの非公開プレイリストとして作成。
 - Spotify OAuthはClient Secret不要のAuthorization Code with PKCEを使用。
 - Access Tokenはセッション、Refresh TokenとClient IDは管理者端末のブラウザ保存領域へ保存する。公開ソースには機密情報を置かない。
-- 通常画面から移行状況、Client ID、接続設定、楽曲登録、一括移行操作を撤去する。管理機能は公開URLへ `?admin=1` を付けた管理表示へ集約する。
+- 通常画面から移行状況、Client ID、接続設定、楽曲登録、一括移行操作を撤去する。管理機能は独立した `admin.html` の「DailySoundLog Admin」へ集約する。旧 `?admin=1` は互換性のため管理画面へ転送する。
 - 公開データAPIは週間楽曲のA〜Uだけを返し、Q・Rの旧サービス固有列を空欄化する。スケジュールとアニメの各シートは返さない。
 
 ## Spotifyリンク移行プレビュー
@@ -107,24 +107,35 @@ Webアプリの実行ユーザー、アクセス権、URLは既存デプロイ�
 1. Spotify Developer Dashboardでアプリを作成する。
 2. Redirect URIへ公開URLのルートを登録する。
    `https://yonedashun20101112-glitch.github.io/playlist-site/`
-3. Apps Scriptエディタで `generateAdminToken()` を1回実行し、実行ログに一度だけ表示される管理トークンを控える。
+3. Apps Scriptエディタで `generateAdminToken()` を1回実行し、実行ログに一度だけ表示される管理トークンを控える。Apps ScriptにはSHA-256ハッシュだけが保存される。
 4. Apps Scriptを新しいバージョンとしてデプロイする。
-5. DSL公開URLへ `?admin=1` を付けて管理表示を開く。
-6. 「認証設定」でClient IDと管理トークンを入力する。Client Secretは入力しない。
-7. 「Spotifyに接続」から自分のSpotifyアカウントを許可する。
+5. `https://yonedashun20101112-glitch.github.io/playlist-site/admin.html` を開く。
+6. 初回だけ端末名と管理トークンを入力する。認証後はランダムな端末セッションだけがブラウザに保存され、管理トークンは保存されない。
+7. 「システム設定」でClient IDを入力する。Client Secretは入力しない。
+8. 「Spotifyに接続」から自分のSpotifyアカウントを許可する。
 
 Developer Modeや利用者数、利用可能APIにはSpotify側の制限がある。管理表示以外ではSpotify認証を要求しない。
 
 ### iPhone Safari
 
 - Spotify Developer DashboardのRedirect URIは `https://yonedashun20101112-glitch.github.io/playlist-site/` を末尾スラッシュまで完全一致で登録する。
-- WindowsとiPhoneはブラウザ保存領域を共有しない。Windowsの管理画面にある「Client ID設定を共有」で、Client IDだけを含む管理URLをiPhoneへ送れる。管理トークンやアクセストークンは含まれない。
-- iPhoneでは受け取ったURLをSafariで開き、管理トークンを別途入力してからSpotifyへ接続する。
-- PKCEのverifier、state、復帰予定操作はOAuth往復中だけlocalStorageへ保存し、認証完了または失敗時に削除する。Spotifyアプリへ切り替わっても同じSafari領域から復帰できる。
-- Spotifyからの復帰先はクエリなしの公開ルートで固定し、トークン交換後に管理URLへ戻す。これによりSpotifyへ登録するRedirect URIは1件でよい。
-- Access TokenはsessionStorage、Refresh TokenはlocalStorageに保存する。再読み込み時はRefresh TokenからAccess Tokenを更新する。認証情報をGoogle Sheets、Apps Script、GitHubへ送信しない。
-- ホーム画面へ追加したWebアプリはSafariと保存領域が分離されるため、Spotify接続はSafariで行う。Safariのプライベートブラウズでは認証状態を永続化できない。
+- Windows、iPhone Safari、ホーム画面版は保存領域を共有しないため、それぞれ初回だけ同じ管理トークンで端末認証する。
+- ブラウザにはランダムな端末セッションを保存する。Apps ScriptのScript Propertiesには `DSL_ADMIN_SESSIONS` としてセッションのハッシュ、端末名、作成日時、最終確認日時だけを保存する。
+- SpotifyのPKCE verifierは認証開始時にApps ScriptのCacheServiceへ最長15分だけ保存する。Spotifyから公開ルートへ復帰した後、トークン交換結果を最長10分だけ保持し、認証を開始した管理端末だけが受け取れる。
+- OAuthのcode、アクセストークン、Refresh Token、管理トークンをURL、Google Sheets、公開リポジトリへ保存しない。
+- Access Token、Refresh Token、Client IDは管理端末のlocalStorageへ保存する。再読み込み時はRefresh TokenからAccess Tokenを更新する。
+- ホーム画面版が外部Safariへ切り替わった場合は、Safari側で「接続結果を受け取りました」と表示された後にホーム画面のDSL Adminへ戻る。管理画面は結果を自動確認する。
+- iOSがサイトデータを削除した場合は端末セッションも失われるため、管理トークンによる再認証が必要になる。
 - 管理画面の「接続状態を確認」でSpotifyの `/me` を呼び、期限切れ、再認証、ネットワークエラーを確認できる。
+
+## DailySoundLog Admin
+
+- 公開画面とは別のダークコンソールUIで、Windowsはサイドバー、スマートフォンは下部ナビゲーションを使う。
+- ダッシュボード、楽曲管理、プレイリスト管理、データ管理、システム設定を分離する。ランキングやTOPアーティストなど公開専用コンテンツは管理画面に表示しない。
+- 楽曲の新規登録、編集、登録終了はすべてApps Script側で端末セッションを検証する。ボタンを隠すだけのアクセス制御にはしない。
+- 端末セッションに有効期限は設けない。管理画面から1台だけ、または全端末を失効できる。
+- `site.webmanifest` の `id`、`start_url`、`scope`、アイコンURLは維持したため、既存のホーム画面アイコンは原則として削除・再追加不要。
+- Service WorkerはHTML、JavaScript、CSSをネットワーク優先で更新し、画像はキャッシュを利用する。管理画面の「キャッシュを更新」で再取得できる。
 
 ## 段階導入
 
@@ -136,7 +147,8 @@ Developer Modeや利用者数、利用可能APIにはSpotify側の制限があ�
 - 日付プレイリスト作成
 - 未確定曲の旧リンク互換
 - 移行プレビュー、進捗保存、手動候補確定、結果JSON出力
-- 更新APIの管理トークン認証
+- 更新APIの端末セッション認証
+- 独立したDailySoundLog AdminとPWA対応
 
 次段階:
 

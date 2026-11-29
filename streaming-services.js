@@ -1,4 +1,5 @@
 (() => {
+  if (window.DSL_SPOTIFY_HANDOFF_CALLBACK) return;
   const META_KEY = 'dslStreamingMetadataV1';
   const CONFIG_KEY = 'dslStreamingConfigV1';
   const ACCESS_KEY = 'dslSpotifyAccessToken';

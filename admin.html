@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f0d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DSL Admin">
+  <title>DailySoundLog Admin</title>
+  <link rel="icon" href="favicon.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="admin.css?v=20261130">
+</head>
+<body>
+  <aside class="admin-sidebar" aria-label="管理ナビゲーション">
+    <a class="admin-brand" href="admin.html" aria-label="DailySoundLog Admin">
+      <img src="icon-192.png" alt="">
+      <span><b>DailySoundLog</b><small>ADMIN</small></span>
+    </a>
+    <nav class="admin-nav">
+      <button class="nav-item active" data-view="dashboard"><i class="fa-solid fa-gauge-high"></i><span>ダッシュボード</span></button>
+      <button class="nav-item" data-view="songs"><i class="fa-solid fa-music"></i><span>楽曲管理</span></button>
+      <button class="nav-item" data-view="playlists"><i class="fa-brands fa-spotify"></i><span>プレイリスト</span></button>
+      <button class="nav-item" data-view="data"><i class="fa-solid fa-database"></i><span>データ管理</span></button>
+      <button class="nav-item" data-view="settings"><i class="fa-solid fa-gear"></i><span>システム設定</span></button>
+    </nav>
+    <a class="public-link" href="./"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>公開画面へ戻る</span></a>
+  </aside>
+
+  <header class="admin-header">
+    <div><small id="viewEyebrow">OVERVIEW</small><h1 id="viewTitle">ダッシュボード</h1></div>
+    <div class="header-actions">
+      <button id="refreshButton" class="icon-button" aria-label="再読み込み" title="再読み込み"><i class="fa-solid fa-rotate"></i></button>
+      <span id="headerConnection" class="connection-pill"><i class="fa-solid fa-circle"></i>確認中</span>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-view active" id="view-dashboard">
+      <div class="status-grid">
+        <button class="status-card" data-jump="settings"><span class="status-icon spotify"><i class="fa-brands fa-spotify"></i></span><span><small>Spotify</small><b id="spotifyStatus">未接続</b></span></button>
+        <button class="status-card" data-jump="data"><span class="status-icon databank"><i class="fa-solid fa-database"></i></span><span><small>DataBank</small><b id="databankStatus">確認中</b></span></button>
+        <button class="status-card" data-jump="settings"><span class="status-icon auth"><i class="fa-solid fa-shield-halved"></i></span><span><small>管理者認証</small><b id="adminStatus">未認証</b></span></button>
+        <button class="status-card" data-jump="songs"><span class="status-icon active"><i class="fa-solid fa-wave-square"></i></span><span><small>登録中</small><b id="activeCount">--曲</b></span></button>
+      </div>
+      <div class="dashboard-grid">
+        <section class="panel action-panel">
+          <div class="panel-head"><div><small>QUICK ACTION</small><h2>すぐに操作</h2></div></div>
+          <div class="quick-actions">
+            <button data-action="new-song"><i class="fa-solid fa-plus"></i><span><b>新規楽曲登録</b><small>Spotify URLから自動入力</small></span></button>
+            <button data-action="active-songs"><i class="fa-solid fa-list-check"></i><span><b>登録中の曲</b><small>編集・終了処理</small></span></button>
+            <button data-action="date-playlist"><i class="fa-brands fa-spotify"></i><span><b>日付プレイリスト</b><small>その日の在籍曲から作成</small></span></button>
+            <button data-action="migration"><i class="fa-solid fa-arrow-right-arrow-left"></i><span><b>リンク移行</b><small>未照合曲を確認</small></span></button>
+          </div>
+        </section>
+        <section class="panel activity-panel">
+          <div class="panel-head"><div><small>SYSTEM</small><h2>現在の状態</h2></div><span id="lastUpdated">--</span></div>
+          <div id="systemSummary" class="system-summary"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="admin-view" id="view-songs">
+      <div class="view-toolbar">
+        <div class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="songSearch" placeholder="曲名・アーティスト・年度で検索"><button id="songSearchClear" aria-label="検索を消去"><i class="fa-solid fa-xmark"></i></button></div>
+        <button class="primary-button" id="newSongButton"><i class="fa-solid fa-plus"></i>新規登録</button>
+      </div>
+      <div class="segment-control" id="songFilter"><button class="active" data-filter="active">登録中</button><button data-filter="history">履歴</button><button data-filter="all">すべて</button></div>
+      <div id="songList" class="song-list"></div>
+    </section>
+
+    <section class="admin-view" id="view-playlists">
+      <div class="playlist-grid">
+        <section class="panel">
+          <div class="panel-head"><div><small>75 MINUTES</small><h2>現在の75分構成</h2></div><span id="seventyFiveDuration">--</span></div>
+          <div id="seventyFiveList" class="compact-list"></div>
+          <button id="create75Playlist" class="primary-button full"><i class="fa-brands fa-spotify"></i>Spotifyに非公開保存</button>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><small>DATE PLAYLIST</small><h2>日付指定</h2></div></div>
+          <label class="field"><span>日付</span><input id="playlistDate" type="date"></label>
+          <div id="datePlaylistPreview" class="compact-list empty-state">日付を選択してください</div>
+          <button id="createDatePlaylist" class="primary-button full" disabled><i class="fa-brands fa-spotify"></i>プレイリストを作成</button>
+        </section>
+      </div>
+      <section class="panel playlist-result-panel">
+        <div class="panel-head"><div><small>LAST RESULT</small><h2>Spotify処理結果</h2></div></div>
+        <div id="playlistResult" class="diagnostic-message neutral">まだ処理はありません。</div>
+      </section>
+    </section>
+
+    <section class="admin-view" id="view-data">
+      <div class="status-grid data-status-grid">
+        <div class="metric-card"><small>全履歴</small><b id="dataRows">--</b><span>行</span></div>
+        <div class="metric-card"><small>未照合</small><b id="unmatchedCount">--</b><span>曲</span></div>
+        <div class="metric-card"><small>Spotify済み</small><b id="matchedCount">--</b><span>曲</span></div>
+        <div class="metric-card"><small>整合性</small><b id="integrityCount">--</b><span>件</span></div>
+      </div>
+      <div class="data-grid">
+        <section class="panel">
+          <div class="panel-head"><div><small>MIGRATION</small><h2>Spotifyリンク照合</h2></div><span id="migrationState">未実行</span></div>
+          <div class="progress-track"><span id="migrationBar"></span></div>
+          <div id="migrationCounts" class="count-strip"></div>
+          <div class="panel-actions"><button id="migrationStart" class="primary-button"><i class="fa-solid fa-play"></i>プレビュー開始</button><button id="migrationExport" class="secondary-button" disabled><i class="fa-solid fa-download"></i>結果JSON</button></div>
+          <div id="migrationList" class="migration-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><small>INTEGRITY</small><h2>データ整合性</h2></div><button id="integrityRun" class="secondary-button"><i class="fa-solid fa-stethoscope"></i>診断</button></div>
+          <div id="integrityResults" class="diagnostic-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <section class="admin-view" id="view-settings">
+      <div class="settings-grid">
+        <section class="panel">
+          <div class="panel-head"><div><small>SPOTIFY</small><h2>Spotify認証</h2></div><span id="spotifySettingsStatus">未接続</span></div>
+          <label class="field"><span>Client ID</span><input id="spotifyClientId" autocomplete="off" placeholder="Spotify Developer DashboardのClient ID"></label>
+          <div class="readonly-field"><span>Redirect URI</span><code id="spotifyRedirectUri"></code></div>
+          <div class="panel-actions"><button id="spotifySave" class="secondary-button"><i class="fa-solid fa-floppy-disk"></i>保存</button><button id="spotifyConnect" class="primary-button"><i class="fa-brands fa-spotify"></i>接続</button><button id="spotifyCheck" class="secondary-button"><i class="fa-solid fa-signal"></i>診断</button></div>
+          <div id="spotifyDiagnostic" class="diagnostic-message neutral">管理機能でSpotify APIを使う場合だけ接続します。</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><small>DEVICES</small><h2>認証済み端末</h2></div><span id="sessionCount">--台</span></div>
+          <div id="sessionList" class="session-list"></div>
+          <div class="panel-actions danger-actions"><button id="logoutCurrent" class="secondary-button"><i class="fa-solid fa-right-from-bracket"></i>この端末をログアウト</button><button id="logoutAll" class="danger-button"><i class="fa-solid fa-power-off"></i>全端末をログアウト</button></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><small>APP</small><h2>ホーム画面アプリ</h2></div><span id="standaloneStatus">確認中</span></div>
+          <div id="appDiagnostics" class="diagnostic-list"></div>
+          <button id="clearCache" class="secondary-button full"><i class="fa-solid fa-arrows-rotate"></i>キャッシュを更新</button>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><small>ERRORS</small><h2>エラー情報</h2></div><button id="clearErrors" class="icon-button" title="消去"><i class="fa-solid fa-trash"></i></button></div>
+          <div id="errorLog" class="error-log"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <nav class="mobile-nav" aria-label="モバイル管理ナビゲーション">
+    <button class="active" data-view="dashboard"><i class="fa-solid fa-gauge-high"></i><span>概要</span></button>
+    <button data-view="songs"><i class="fa-solid fa-music"></i><span>楽曲</span></button>
+    <button data-view="playlists"><i class="fa-brands fa-spotify"></i><span>リスト</span></button>
+    <button data-view="data"><i class="fa-solid fa-database"></i><span>データ</span></button>
+    <button data-view="settings"><i class="fa-solid fa-gear"></i><span>設定</span></button>
+  </nav>
+
+  <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true">
+    <form id="authForm" class="auth-box">
+      <div class="auth-mark"><i class="fa-solid fa-shield-halved"></i></div>
+      <small>DAILY SOUND LOG</small><h2>管理端末を認証</h2>
+      <label class="field"><span>端末名</span><input id="deviceLabel" autocomplete="nickname" required></label>
+      <label class="field"><span>管理トークン</span><input id="masterToken" type="password" autocomplete="current-password" required></label>
+      <button class="primary-button full" type="submit"><i class="fa-solid fa-lock-open"></i>この端末を認証</button>
+      <a href="./">公開画面へ戻る</a>
+      <p id="authError" class="form-error"></p>
+    </form>
+  </div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-box"><button id="modalClose" class="icon-button modal-close" aria-label="閉じる"><i class="fa-solid fa-xmark"></i></button><div id="modalContent"></div></div></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="admin.js?v=20261130"></script>
+</body>
+</html>

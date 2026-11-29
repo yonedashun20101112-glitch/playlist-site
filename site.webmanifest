@@ -1,7 +1,8 @@
 {
   "name": "DailySoundLog",
   "short_name": "DSL",
-  "description": "Daily music and calendar log.",
+  "description": "音楽の登録履歴を残すDailySoundLog。",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -13,6 +14,21 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "管理画面",
+      "short_name": "DSL Admin",
+      "description": "DailySoundLog Adminを開く",
+      "url": "admin.html",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
