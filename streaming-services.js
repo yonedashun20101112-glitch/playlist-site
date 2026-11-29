@@ -6,15 +6,12 @@
   const REFRESH_KEY = 'dslSpotifyRefreshToken';
   const AUTH_KEY = 'dslSpotifyAuthRequest';
   const PENDING_KEY = 'dslSpotifyPendingAction';
+  const ADMIN_TOKEN_KEY = 'dslAdminToken';
+  const MIGRATION_KEY = 'dslSpotifyMigrationPreviewV1';
   const SPOTIFY_SCOPES = ['playlist-modify-private'];
+  const ADMIN_MODE = new URLSearchParams(location.search).get('admin') === '1';
   const DEFAULT_CONFIG = {
-    clientId: '',
-    migration: {
-      from: 'Apple Music',
-      to: 'Spotify Premium',
-      year: '2026',
-      date: ''
-    }
+    clientId: ''
   };
 
   let streamingMetadata = readJson(localStorage, META_KEY, {});
@@ -22,6 +19,8 @@
   let spotifyDraft = {};
   let lookupTimer = 0;
   let resumingSpotifyAction = false;
+  let migrationStopRequested = false;
+  let migrationRunning = false;
 
   function readJson(storage, key, fallback) {
     try {
@@ -35,11 +34,7 @@
   function mergeConfig(value) {
     return {
       ...DEFAULT_CONFIG,
-      ...(value || {}),
-      migration: {
-        ...DEFAULT_CONFIG.migration,
-        ...((value && value.migration) || {})
-      }
+      ...(value || {})
     };
   }
 
@@ -211,6 +206,37 @@
     rebuildMasters();
   };
 
+  function rowsToCsv(rows) {
+    return (rows || []).map(row => (row || []).map(value => {
+      const text = String(value === undefined || value === null ? '' : value);
+      return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }).join(',')).join('\n');
+  }
+
+  const getTextBeforeStreaming = getText;
+  let publicDataPromise = null;
+  getText = async function (url) {
+    if (!/docs\.google\.com\/spreadsheets/.test(String(url || ''))) return getTextBeforeStreaming(url);
+    if (!publicDataPromise) {
+      publicDataPromise = fetch(GAS_URL + '?action=getData', { method: 'GET', mode: 'cors' }).then(response => {
+        if (!response.ok) throw new Error('公開データを取得できませんでした。');
+        return response.json();
+      }).then(payload => {
+        if (payload.status !== 'success') throw new Error(payload.message || '公開データを取得できませんでした。');
+        return payload;
+      }).catch(error => {
+        publicDataPromise = null;
+        throw error;
+      });
+    }
+    try {
+      const payload = await publicDataPromise;
+      return rowsToCsv(String(url).includes('gid=79005521') ? payload.tracks2026 : payload.tracks2025);
+    } catch (error) {
+      return getTextBeforeStreaming(url);
+    }
+  };
+
   function redirectUri() {
     return location.origin + location.pathname;
   }
@@ -318,7 +344,11 @@
     storeTokens(await response.json());
     sessionStorage.removeItem(AUTH_KEY);
     if (request.pendingAction) sessionStorage.setItem(PENDING_KEY, JSON.stringify(request.pendingAction));
-    renderMigrationBar();
+    renderAdminStatus();
+  }
+
+  function wait(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
   }
 
   async function spotifyApi(path, options = {}, retry = true) {
@@ -332,7 +362,16 @@
       const refreshed = await refreshSpotifyAccess();
       if (refreshed) return spotifyApi(path, options, false);
     }
-    if (response.status === 429) throw new Error('Spotify APIの利用上限に達しました。少し待ってから再試行してください。');
+    if (response.status === 429 && retry) {
+      const retryAfter = Math.max(1, Number(response.headers.get('Retry-After')) || 2);
+      await wait(Math.min(retryAfter, 60) * 1000);
+      return spotifyApi(path, options, false);
+    }
+    if (response.status === 429) throw new Error('Spotify APIの利用上限に達しました。プレビューを保存したため、時間を空けて再開できます。');
+    if (response.status >= 500 && retry) {
+      await wait(1500);
+      return spotifyApi(path, options, false);
+    }
     if (!response.ok) throw new Error('Spotify APIで処理できませんでした（' + response.status + '）。');
     if (response.status === 204) return {};
     return response.json();
@@ -462,7 +501,7 @@
       lookupTimer = setTimeout(() => loadSpotifyRegistrationMetadata(value), 320);
     } else if (provider === 'appleMusic') {
       status.className = 'streaming-link-status apple';
-      status.innerHTML = '<i class="fa-brands fa-apple"></i><span>Apple Musicリンクとして保持します。Spotifyリンク追加後はSpotifyを優先します。</span>';
+      status.innerHTML = '<i class="fa-solid fa-link"></i><span>旧サービスのリンクとして保持します。新規登録はSpotify URLを推奨します。</span>';
     } else {
       status.className = 'streaming-link-status';
       status.innerHTML = value ? '<i class="fa-solid fa-link"></i><span>外部楽曲リンクとして保持します。</span>' : '<i class="fa-brands fa-spotify"></i><span>Spotify楽曲URLを貼るとTrack IDを確認します。</span>';
@@ -472,7 +511,7 @@
   function installRegistrationUI() {
     const input = $('inputLink');
     if (!input || $('streamingLinkStatus')) return;
-    input.placeholder = 'Spotify楽曲URL（Apple Musicも保持可能）';
+    input.placeholder = 'Spotify楽曲URL（任意・手動登録可）';
     const status = document.createElement('div');
     status.id = 'streamingLinkStatus';
     status.className = 'streaming-link-status';
@@ -486,45 +525,55 @@
     input.addEventListener('input', updateLinkStatus);
   }
 
-  function migrationDateLabel() {
-    const value = streamingConfig.migration.date;
-    if (!value) return '正式移行日は未設定';
-    const parts = value.split('-').map(Number);
-    return parts[0] + '年' + parts[1] + '月' + parts[2] + '日移行';
+  function adminToken() {
+    return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
   }
 
-  function installMigrationBar() {
-    const card = $('historyDate') && $('historyDate').closest('.chronical-card');
-    if (!card || $('streamingMigrationBar')) return;
-    const bar = document.createElement('div');
-    bar.id = 'streamingMigrationBar';
-    bar.className = 'streaming-migration-bar';
-    bar.innerHTML = '<span class="streaming-migration-mark"><i class="fa-brands fa-spotify"></i></span><span class="streaming-migration-copy"><small>2026年度 配信サービス移行</small><b id="streamingMigrationText"></b></span><button id="streamingSettingsButton" class="btn streaming-settings-button" aria-label="Spotify設定"><i class="fa-solid fa-sliders"></i></button>';
-    card.appendChild(bar);
-    $('streamingSettingsButton').onclick = () => openSpotifySettings();
-    renderMigrationBar();
-  }
-
-  function renderMigrationBar() {
-    const text = $('streamingMigrationText');
-    if (!text) return;
+  function renderAdminStatus() {
+    const status = $('streamingAdminStatus');
+    if (!status) return;
     const connected = !!currentAccessToken() || !!localStorage.getItem(REFRESH_KEY);
-    text.textContent = 'Apple Music → Spotify Premium / ' + migrationDateLabel() + (connected ? ' / 接続済み' : ' / 未接続');
+    status.textContent = (streamingConfig.clientId ? 'Client ID設定済み' : 'Client ID未設定') + ' / ' + (connected ? 'Spotify接続済み' : 'Spotify未接続') + ' / ' + (adminToken() ? '管理認証入力済み' : '管理認証未入力');
+  }
+
+  function installAdminPanel() {
+    const formToggle = $('formToggle');
+    const formCard = formToggle && formToggle.closest('.card');
+    const chronicalAction = $('chronicalPlaylistAction');
+    if (!ADMIN_MODE) {
+      if (formCard) formCard.hidden = true;
+      if (chronicalAction) chronicalAction.hidden = true;
+      return;
+    }
+    if (!formCard || $('streamingAdminPanel')) return;
+    formCard.hidden = false;
+    const panel = document.createElement('div');
+    panel.id = 'streamingAdminPanel';
+    panel.className = 'streaming-admin-panel';
+    panel.innerHTML = '<div><small>DSL ADMIN</small><b>Spotify管理</b><span id="streamingAdminStatus"></span></div><div class="streaming-admin-actions"><button id="streamingSettingsButton" class="btn"><i class="fa-solid fa-lock"></i>認証設定</button><button id="migrationPreviewButton" class="btn"><i class="fa-brands fa-spotify"></i>移行プレビュー</button><button id="migrationDownloadButton" class="btn" disabled><i class="fa-solid fa-download"></i>結果JSON</button></div><div id="migrationProgress" class="streaming-migration-progress hidden"></div><div id="migrationResults" class="streaming-migration-results hidden"></div>';
+    formCard.parentElement.insertBefore(panel, formCard);
+    $('streamingSettingsButton').onclick = () => openSpotifySettings();
+    $('migrationPreviewButton').onclick = runMigrationPreview;
+    $('migrationDownloadButton').onclick = downloadMigrationPreview;
+    renderAdminStatus();
+    renderMigrationPreview();
   }
 
   function openSpotifySettings(message = '') {
-    showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">SPOTIFY SETTINGS</p><h3 class="text-xl font-black mt-1">Spotify連携</h3><p class="text-xs text-zinc-400 mt-1">Client Secretは使用しません。Spotify公式PKCEで接続します。</p></div><div class="spotify-settings"><label>Spotify Client ID<input id="spotifyClientIdInput" value="' + esc(streamingConfig.clientId) + '" autocomplete="off" placeholder="Spotify Developer DashboardのClient ID"></label><label>正式移行日<input id="spotifyMigrationDateInput" type="date" value="' + esc(streamingConfig.migration.date) + '"></label><div class="spotify-settings-note">Redirect URI<br><b>' + esc(redirectUri()) + '</b><br>このURLをSpotify Developer Dashboardへ登録してください。' + (message ? '<br><span class="text-amber-200">' + esc(message) + '</span>' : '') + '</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="spotifySettingsSave" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black">設定を保存</button><button id="spotifyConnect" class="btn spotify-playlist-button"><i class="fa-brands fa-spotify"></i>Spotifyに接続</button></div></div>');
-    $('spotifySettingsSave').onclick = () => {
+    if (!ADMIN_MODE) return;
+    showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">DSL ADMIN</p><h3 class="text-xl font-black mt-1">Spotify管理認証</h3><p class="text-xs text-zinc-400 mt-1">設定値は公開ソースへ書き込まず、この端末にのみ保存します。</p></div><div class="spotify-settings"><label>Spotify Client ID<input id="spotifyClientIdInput" value="' + esc(streamingConfig.clientId) + '" autocomplete="off" placeholder="Spotify Developer DashboardのClient ID"></label><label>DSL管理トークン<input id="dslAdminTokenInput" type="password" value="' + esc(adminToken()) + '" autocomplete="off" placeholder="Apps Scriptで発行した管理トークン"></label><div class="spotify-settings-note">Redirect URI<br><b>' + esc(redirectUri()) + '</b><br>Spotify Developer Dashboardへ登録してください。管理トークンはタブを閉じると消去されます。' + (message ? '<br><span class="text-amber-200">' + esc(message) + '</span>' : '') + '</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="spotifySettingsSave" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black">設定を保存</button><button id="spotifyConnect" class="btn spotify-playlist-button"><i class="fa-brands fa-spotify"></i>Spotifyに接続</button></div></div>');
+    const save = () => {
       streamingConfig.clientId = $('spotifyClientIdInput').value.trim();
-      streamingConfig.migration.date = $('spotifyMigrationDateInput').value;
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, $('dslAdminTokenInput').value.trim());
       saveConfig();
-      renderMigrationBar();
+      renderAdminStatus();
+    };
+    $('spotifySettingsSave').onclick = () => {
+      save();
       $('spotifySettingsSave').textContent = '保存しました';
     };
     $('spotifyConnect').onclick = async () => {
-      streamingConfig.clientId = $('spotifyClientIdInput').value.trim();
-      streamingConfig.migration.date = $('spotifyMigrationDateInput').value;
-      saveConfig();
+      save();
       await beginSpotifyAuthorization({ type: 'settings' });
     };
   }
@@ -543,6 +592,7 @@
   }
 
   submitSong = function () {
+    if (!ADMIN_MODE) return alert('楽曲の登録は管理画面からのみ実行できます。');
     const year = $('inputYear').value;
     const title = $('inputTitle').value.trim();
     const artist = $('inputArtist').value.trim();
@@ -557,6 +607,8 @@
     button.textContent = '送信中...';
     button.disabled = true;
     const parameters = {
+      action: 'addSong',
+      adminToken: adminToken(),
       year,
       title,
       artist,
@@ -573,7 +625,13 @@
       album: service.album || '',
       durationMs: service.durationMs || ''
     };
-    fetch(GAS_URL + '?' + new URLSearchParams(parameters).toString(), { method: 'GET', mode: 'cors' }).then(response => response.json()).then(result => {
+    if (!parameters.adminToken) {
+      button.textContent = original;
+      button.disabled = false;
+      openSpotifySettings('登録前にDSL管理トークンを入力してください。');
+      return;
+    }
+    fetch(GAS_URL, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(parameters) }).then(response => response.json()).then(result => {
       if (result.status !== 'success') throw new Error(result.message || '登録失敗');
       const now = new Date();
       const raw = String(now.getMonth() + 1).padStart(2, '0') + '/' + String(now.getDate()).padStart(2, '0');
@@ -672,7 +730,7 @@
     const otherUrl = cleanValue(song.otherUrl || (song.streaming && song.streaming.otherUrl));
     const links = [];
     if (spotifyUrl) links.push('<a class="streaming-service-link spotify" href="' + esc(spotifyUrl) + '" target="_blank" rel="noopener"><i class="fa-brands fa-spotify"></i>Spotifyで開く</a>');
-    if (appleUrl) links.push('<a class="streaming-service-link apple" href="' + esc(appleUrl) + '" target="_blank" rel="noopener"><i class="fa-brands fa-apple"></i>Apple Music</a>');
+    else if (appleUrl) links.push('<a class="streaming-service-link legacy" href="' + esc(appleUrl) + '" target="_blank" rel="noopener"><i class="fa-solid fa-link"></i>旧楽曲リンク</a>');
     if (!links.length && otherUrl) links.push('<a class="streaming-service-link apple" href="' + esc(otherUrl) + '" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i>楽曲リンク</a>');
     return links.length ? '<div class="streaming-service-links">' + links.join('') + '</div>' : '';
   }
@@ -727,6 +785,8 @@
     const action = $('chronicalPlaylistAction');
     const button = $('chronicalPlaylistButton');
     if (!action || !button) return;
+    action.hidden = !ADMIN_MODE;
+    if (!ADMIN_MODE) return;
     const small = action.querySelector('small');
     if (small) small.textContent = 'SPOTIFY PLAYLIST';
     button.className = 'btn spotify-playlist-button';
@@ -740,6 +800,12 @@
     const count = $('chronicalPlaylistCount');
     const input = $('historyDate');
     if (!panel || !button || !count || !input) return;
+    if (!ADMIN_MODE) {
+      panel.hidden = true;
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.hidden = false;
     const songs = chronicalTracksForDate(input.value);
     panel.classList.remove('hidden');
     button.disabled = !songs.length;
@@ -800,6 +866,229 @@
     }
   }
 
+  function matchText(value) {
+    return String(value || '').normalize('NFKC').toLowerCase().replace(/[\s\u3000'"`´’‘“”・･.,!?！？:：;；/\\()（）\[\]【】「」『』_-]+/g, '');
+  }
+
+  function versionMarkers(value) {
+    const text = String(value || '').normalize('NFKC').toLowerCase();
+    const definitions = {
+      live: /\blive\b|ライブ/,
+      remaster: /remaster|リマスタ/,
+      acoustic: /acoustic|アコースティック/,
+      instrumental: /instrumental|inst\.?\b|インスト(?:ゥルメンタル)?/,
+      tv: /tv(?:\s|-)?size|テレビサイズ/,
+      cover: /\bcover\b|カバー/,
+      karaoke: /karaoke|カラオケ/,
+      remix: /remix|リミックス/,
+      edit: /\bedit\b|radio edit|short ver|short version/,
+      mono: /\bmono\b/,
+      demo: /\bdemo\b|デモ/
+    };
+    return Object.keys(definitions).filter(key => definitions[key].test(text)).sort();
+  }
+
+  function sameMarkers(left, right) {
+    return versionMarkers(left).join('|') === versionMarkers(right).join('|');
+  }
+
+  function migrationTarget(master) {
+    const rows = (master.history || []).filter(row => {
+      const values = row.streaming || row;
+      return cleanValue(values.appleMusicUrl) || providerFromUrl(row.legacyLink || row.link) === 'appleMusic';
+    });
+    if (!rows.length) return null;
+    const values = master.streaming || master;
+    const spotifyUrl = cleanValue(values.spotifyUrl);
+    return {
+      key: metadataKey(master.title, master.artist),
+      title: master.title,
+      artist: master.artist,
+      isrc: cleanValue(values.isrc).toUpperCase(),
+      album: cleanValue(values.album),
+      durationMs: Number(values.durationMs) || 0,
+      spotifyUrl,
+      rows: rows.map(row => ({
+        year: row.year,
+        row: row.sourceIndex,
+        legacyLink: cleanValue(row.appleMusicUrl || (row.streaming && row.streaming.appleMusicUrl) || row.legacyLink || row.link)
+      }))
+    };
+  }
+
+  function buildMigrationTargets() {
+    return masters.map(migrationTarget).filter(Boolean).sort((left, right) => left.artist.localeCompare(right.artist, 'ja') || left.title.localeCompare(right.title, 'ja'));
+  }
+
+  function migrationCandidate(item, target) {
+    const metadata = spotifyTrackMetadata(item);
+    const candidateArtists = Array.isArray(item.artists) ? item.artists.map(artist => artist.name) : [];
+    const titleExact = matchText(item.name) === matchText(target.title);
+    const artistExact = candidateArtists.some(name => matchText(name) === matchText(target.artist));
+    const artistClose = artistExact || candidateArtists.some(name => matchText(name).includes(matchText(target.artist)) || matchText(target.artist).includes(matchText(name)));
+    const albumExact = !!target.album && matchText(item.album && item.album.name) === matchText(target.album);
+    const durationDifference = target.durationMs ? Math.abs(Number(item.duration_ms || 0) - target.durationMs) : null;
+    const markerMatch = sameMarkers(target.title + ' ' + target.album, item.name + ' ' + (item.album && item.album.name || ''));
+    const isrcExact = !!target.isrc && target.isrc === metadata.isrc;
+    let score = (titleExact ? 50 : matchText(item.name).includes(matchText(target.title)) || matchText(target.title).includes(matchText(item.name)) ? 30 : 0)
+      + (artistExact ? 35 : artistClose ? 22 : 0)
+      + (albumExact ? 10 : 0)
+      + (durationDifference !== null && durationDifference <= 2000 ? 10 : durationDifference !== null && durationDifference <= 5000 ? 5 : 0);
+    if (isrcExact) score = 100;
+    if (!markerMatch) score -= 45;
+    return {
+      ...metadata,
+      score: Math.max(0, score),
+      isrcExact,
+      titleExact,
+      artistExact,
+      albumExact,
+      markerMatch,
+      durationDifference
+    };
+  }
+
+  async function resolveMigrationTarget(target) {
+    if (target.spotifyUrl) return { key: target.key, status: 'skipped', target, candidates: [], selected: null, reason: 'Spotifyリンク登録済み' };
+    const query = target.isrc ? 'isrc:' + target.isrc : 'track:"' + target.title + '" artist:"' + target.artist + '"';
+    const data = await spotifyApi('/search?' + new URLSearchParams({ q: query, type: 'track', market: 'JP', limit: '10' }).toString(), { pendingAction: { type: 'migration' } });
+    const items = data && data.tracks && Array.isArray(data.tracks.items) ? data.tracks.items : [];
+    const candidates = items.map(item => migrationCandidate(item, target)).sort((left, right) => right.score - left.score).slice(0, 5);
+    if (!candidates.length) return { key: target.key, status: 'notFound', target, candidates: [], selected: null, reason: '候補なし' };
+    const first = candidates[0];
+    const gap = first.score - (candidates[1] ? candidates[1].score : 0);
+    const confirmed = first.isrcExact || (first.score >= 92 && gap >= 8 && first.titleExact && first.artistExact && first.markerMatch);
+    return {
+      key: target.key,
+      status: confirmed ? 'confirmed' : 'review',
+      target,
+      candidates,
+      selected: confirmed ? first : null,
+      reason: first.isrcExact ? 'ISRC一致' : confirmed ? '曲名・アーティスト・版・補助情報が一致' : '候補の手動確認が必要'
+    };
+  }
+
+  function migrationCounts(state) {
+    return (state.results || []).reduce((counts, result) => {
+      counts[result.status] = (counts[result.status] || 0) + 1;
+      return counts;
+    }, { confirmed: 0, review: 0, notFound: 0, skipped: 0, error: 0 });
+  }
+
+  function saveMigrationState(state) {
+    state.updatedAt = new Date().toISOString();
+    localStorage.setItem(MIGRATION_KEY, JSON.stringify(state));
+  }
+
+  function migrationState() {
+    return readJson(localStorage, MIGRATION_KEY, null);
+  }
+
+  function renderMigrationPreview() {
+    if (!ADMIN_MODE) return;
+    const progress = $('migrationProgress');
+    const results = $('migrationResults');
+    const download = $('migrationDownloadButton');
+    if (!progress || !results || !download) return;
+    const state = migrationState();
+    if (!state) {
+      progress.classList.add('hidden');
+      results.classList.add('hidden');
+      download.disabled = true;
+      return;
+    }
+    const counts = migrationCounts(state);
+    progress.classList.remove('hidden');
+    progress.innerHTML = '<div class="migration-progress-head"><b>' + state.cursor + ' / ' + state.total + '曲</b><span>' + esc(state.status === 'complete' ? 'プレビュー完了' : state.status === 'paused' ? '一時停止' : '処理中') + '</span></div><div class="migration-progress-track"><span style="width:' + (state.total ? Math.round(state.cursor / state.total * 100) : 0) + '%"></span></div><div class="migration-counts"><span class="confirmed">確定 ' + counts.confirmed + '</span><span class="review">要確認 ' + counts.review + '</span><span>未発見 ' + counts.notFound + '</span><span>スキップ ' + counts.skipped + '</span><span>エラー ' + counts.error + '</span></div>';
+    const visible = (state.results || []).filter(result => result.status !== 'skipped').slice(-80).reverse();
+    results.classList.toggle('hidden', !visible.length);
+    results.innerHTML = visible.map(result => {
+      const options = (result.candidates || []).map((candidate, index) => '<option value="' + index + '"' + (result.selected && result.selected.spotifyTrackId === candidate.spotifyTrackId ? ' selected' : '') + '>' + esc(candidate.title + ' / ' + candidate.artist + ' / ' + candidate.album + ' (' + candidate.score + '点)') + '</option>').join('');
+      return '<div class="migration-result ' + esc(result.status) + '"><div><b>' + esc(result.target.title) + '</b><span>' + esc(result.target.artist) + '</span><small>' + esc(result.reason || '') + ' / ' + result.target.rows.length + '行</small></div>' + (result.status === 'review' || result.status === 'confirmed' ? '<select data-migration-choice="' + esc(result.key) + '"><option value="">候補を選択</option>' + options + '</select>' : '') + '</div>';
+    }).join('');
+    results.querySelectorAll('[data-migration-choice]').forEach(select => {
+      select.onchange = () => confirmMigrationCandidate(select.dataset.migrationChoice, select.value);
+    });
+    download.disabled = !(state.results && state.results.length);
+    const button = $('migrationPreviewButton');
+    if (button && !migrationRunning) button.innerHTML = state.status === 'complete' ? '<i class="fa-solid fa-rotate"></i>再プレビュー' : '<i class="fa-solid fa-play"></i>続きから再開';
+  }
+
+  function confirmMigrationCandidate(key, candidateIndex) {
+    const state = migrationState();
+    if (!state) return;
+    const result = state.results.find(item => item.key === key);
+    const candidate = result && result.candidates[Number(candidateIndex)];
+    if (!result || !candidate) return;
+    result.selected = candidate;
+    result.status = 'confirmed';
+    result.reason = '管理者が候補を手動確定';
+    saveMigrationState(state);
+    renderMigrationPreview();
+  }
+
+  async function runMigrationPreview() {
+    if (!ADMIN_MODE || migrationRunning) {
+      migrationStopRequested = true;
+      return;
+    }
+    if (!streamingConfig.clientId || !adminToken()) return openSpotifySettings('プレビュー前にClient IDとDSL管理トークンを設定してください。');
+    const token = await ensureSpotifyAccess({ type: 'migration' });
+    if (!token) return;
+    const targets = buildMigrationTargets();
+    const keys = targets.map(target => target.key);
+    let state = migrationState();
+    if (!state || state.status === 'complete' || JSON.stringify(state.keys) !== JSON.stringify(keys)) {
+      state = { version: 1, status: 'running', startedAt: new Date().toISOString(), updatedAt: '', cursor: 0, total: targets.length, keys, results: [] };
+    } else {
+      state.status = 'running';
+    }
+    migrationRunning = true;
+    migrationStopRequested = false;
+    const button = $('migrationPreviewButton');
+    if (button) button.innerHTML = '<i class="fa-solid fa-pause"></i>一時停止';
+    try {
+      for (let index = state.cursor; index < targets.length; index++) {
+        if (migrationStopRequested) break;
+        try {
+          const result = await resolveMigrationTarget(targets[index]);
+          state.results = state.results.filter(item => item.key !== result.key);
+          state.results.push(result);
+        } catch (error) {
+          state.results.push({ key: targets[index].key, status: 'error', target: targets[index], candidates: [], selected: null, reason: error.message || 'APIエラー' });
+          if (/利用上限|認証|403/.test(error.message || '')) migrationStopRequested = true;
+        }
+        state.cursor = index + 1;
+        state.status = migrationStopRequested ? 'paused' : 'running';
+        saveMigrationState(state);
+        renderMigrationPreview();
+        await wait(220);
+      }
+      state.status = state.cursor >= targets.length ? 'complete' : 'paused';
+      saveMigrationState(state);
+    } finally {
+      migrationRunning = false;
+      renderMigrationPreview();
+    }
+  }
+
+  function downloadMigrationPreview() {
+    const state = migrationState();
+    if (!state) return;
+    const exportData = {
+      generatedAt: new Date().toISOString(),
+      mode: 'preview-only',
+      notice: 'Google Sheetsへの書き込みは未実行です。legacyLinkは復旧用バックアップとして保持してください。',
+      counts: migrationCounts(state),
+      results: state.results
+    };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' }));
+    link.download = 'dsl-spotify-migration-preview-' + new Date().toISOString().slice(0, 10) + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
   async function maybeResumeSpotifyAction() {
     if (resumingSpotifyAction || !masters.length) return;
     const pending = readJson(sessionStorage, PENDING_KEY, null);
@@ -817,6 +1106,8 @@
       const input = $('inputLink');
       if (input) input.value = 'https://open.spotify.com/track/' + pending.trackId;
       await loadSpotifyRegistrationMetadata(input.value);
+    } else if (pending.type === 'migration') {
+      await runMigrationPreview();
     }
     resumingSpotifyAction = false;
   }
@@ -824,14 +1115,15 @@
   const renderAllBeforeStreaming = renderAll;
   renderAll = function () {
     renderAllBeforeStreaming();
-    renderMigrationBar();
+    renderAdminStatus();
+    renderMigrationPreview();
     maybeResumeSpotifyAction();
   };
 
   function installStreamingServices() {
     installRegistrationUI();
-    installMigrationBar();
     installChronicalSpotify();
+    installAdminPanel();
     updateLinkStatus();
     handleSpotifyCallback().then(maybeResumeSpotifyAction).catch(error => setTimeout(() => alert(error.message), 0));
   }

@@ -6,7 +6,7 @@
 - 現行CSVは曲名、アーティスト、登録日、終了日、期間、画像、単一の楽曲リンクを位置ベースで読む。
 - 集計上の同一曲判定は、正規化した「曲名 + アーティスト」。サービス変更では登録履歴を追加しないため、ランキングと期間は継続する。
 - Apple Music依存は、曲ポップアップの作品情報照合と、クロニカルストリームの日付プレイリスト作成に集中していた。
-- 楽曲登録はGoogle Apps ScriptへGET送信する。Apps Script本体はこのリポジトリにないため、DataBankの列追加・永続化は別途Apps Script側の対応が必要。
+- 楽曲登録はGoogle Apps Scriptへ管理者用POSTで送信する。Apps Script修正版はローカルの `apps-script` に置き、公開リポジトリから除外する。
 - カレンダーとカラオケは過去コードが残っているが、現在の運用方針によりUIから撤去済み。今回の移行では再有効化していない。
 
 ## 実装した構造
@@ -24,7 +24,7 @@ DSL曲
    └─ otherUrl
 ```
 
-リンクの優先順位は `Spotify → Apple Music → その他 → 未登録`。
+通常表示のリンクはSpotifyを標準とする。Spotifyリンクが未確定の過去曲だけ、移行完了まで旧楽曲リンクをフォールバック表示する。
 
 同名曲の継続性を守るため、従来どおり曲名とアーティストを基本キーとする。ライブ版、リマスター版、別録音はSpotifyの正式タイトルに版表記がある場合は別曲となる。全く同じ曲名・アーティストでISRCだけが違う版を完全分離する処理は、既存ランキングへの影響が大きいため未実施。
 
@@ -72,29 +72,48 @@ N2:U2に別の値が一つでもある場合は、関数は書き込まず停止
 5. 「デプロイを管理」から既存Webアプリを編集し、「新しいバージョン」でデプロイする。
 6. DSLからテスト曲を1件登録し、同じ行のA/B/G/L/MとN〜Uを確認する。
 
-Webアプリの実行ユーザー、アクセス権、URLは既存デプロイの設定を維持する。Spotify Client SecretやAccess TokenをApps Script、Google Sheets、公開リポジトリへ保存しない。
+Webアプリの実行ユーザー、アクセス権、URLは既存デプロイの設定を維持する。Spotify Client SecretやAccess TokenをApps Script、Google Sheets、公開リポジトリへ保存しない。更新処理はPOSTに限定し、Script Propertiesに保存した管理トークンのSHA-256ハッシュを照合する。GETは公開用データ取得だけを許可する。
 
 ## Spotify対応
 
 - Spotify楽曲URLからTrack IDを抽出。
 - 認証前はSpotify URLからTrack IDを取得。
 - Spotify接続後は公式Web APIから曲名、アーティスト、アルバム、再生時間、画像、Track ID、URL、ISRCを取得。
-- 曲ポップアップではSpotifyを主ボタンにし、Apple Musicリンクも残す。
+- 曲ポップアップではSpotifyだけを標準ボタンとして表示する。Spotify未確定の過去曲のみ旧リンクを表示する。
 - クロニカルストリームの日付プレイリストをSpotifyの非公開プレイリストとして作成。
 - Spotify OAuthはClient Secret不要のAuthorization Code with PKCEを使用。
-- Access Tokenはセッション、Refresh TokenとClient IDは端末のlocalStorageへ保存。公開ソースには機密情報を置かない。
-- 2026年度の移行元、移行先、正式移行日を設定画面で管理。正式移行日は未確定のまま保存可能。
+- Access Tokenはセッション、Refresh TokenとClient IDは管理者端末のブラウザ保存領域へ保存する。公開ソースには機密情報を置かない。
+- 通常画面から移行状況、Client ID、接続設定、楽曲登録、一括移行操作を撤去する。管理機能は公開URLへ `?admin=1` を付けた管理表示へ集約する。
+- 公開データAPIは週間楽曲のA〜Uだけを返し、Q・Rの旧サービス固有列を空欄化する。スケジュールとアニメの各シートは返さない。
+
+## Spotifyリンク移行プレビュー
+
+管理表示の「移行プレビュー」は `週間楽曲2025` と `週間楽曲2026` の登録終了済みを含む全行を対象にし、同じ曲名・アーティストは一度だけSpotify Search APIへ問い合わせる。
+
+2026年11月30日の読み取り専用調査では、有効データは2025年度174行、2026年度244行の合計418行、曲名・アーティスト単位で380曲だった。Apple Musicリンクを持つ対象は376行・342曲で、SpotifyリンクとS〜Uの補助情報はまだ0件だった。このため、実API照合前の成功・要確認・未発見件数は未確定である。
+
+照合順序と判定は次のとおり。
+
+1. ISRCがある場合は `isrc:` 検索を優先する。
+2. ISRCがない場合は曲名・アーティストで検索する。
+3. 曲名、アーティスト、アルバム、再生時間、ライブ・リマスター・カバー・TVサイズ・インスト等の版表記を採点する。
+4. ISRC一致、または補助情報まで十分に一致し次点候補との差がある場合だけ「確定」とする。
+5. 候補はあるが精度が不足する場合は「要確認」、候補がない場合は「未発見」とする。
+
+処理位置と結果はブラウザに保存するため中断後に再開できる。429応答ではSpotifyの `Retry-After` を待ち、再度制限された場合は停止する。既存Spotify URLはスキップし、プレビュー結果は旧リンクを含む復旧用JSONとして出力できる。プレビューからGoogle Sheetsへの書き込みは行わない。
 
 ## 利用者側の設定
 
 1. Spotify Developer Dashboardでアプリを作成する。
 2. Redirect URIへ公開URLのルートを登録する。
    `https://yonedashun20101112-glitch.github.io/playlist-site/`
-3. DSLのクロニカルストリーム下部にある設定ボタンを開く。
-4. Client IDと正式移行日を保存する。Client Secretは入力しない。
-5. 「Spotifyに接続」から自分のSpotifyアカウントを許可する。
+3. Apps Scriptエディタで `generateAdminToken()` を1回実行し、実行ログに一度だけ表示される管理トークンを控える。
+4. Apps Scriptを新しいバージョンとしてデプロイする。
+5. DSL公開URLへ `?admin=1` を付けて管理表示を開く。
+6. 「認証設定」でClient IDと管理トークンを入力する。Client Secretは入力しない。
+7. 「Spotifyに接続」から自分のSpotifyアカウントを許可する。
 
-Developer Modeや利用者数、利用可能APIにはSpotify側の制限がある。429応答時は再試行せず、時間を空ける。
+Developer Modeや利用者数、利用可能APIにはSpotify側の制限がある。管理表示以外ではSpotify認証を要求しない。
 
 ## 段階導入
 
@@ -104,8 +123,9 @@ Developer Modeや利用者数、利用可能APIにはSpotify側の制限があ�
 - Spotify優先リンク
 - 楽曲メタデータ取得
 - 日付プレイリスト作成
-- Apple Music互換保持
-- 移行履歴設定
+- 未確定曲の旧リンク互換
+- 移行プレビュー、進捗保存、手動候補確定、結果JSON出力
+- 更新APIの管理トークン認証
 
 次段階:
 
@@ -120,7 +140,7 @@ Spotify Web APIに変更通知のWebhookはないため、追加・削除検知�
 
 - 作業前状態はGitHubの `backup/pre-spotify-migration-20261129` ブランチに保存。
 - Apps Scriptを戻す場合は「デプロイを管理」で直前のバージョンへ戻す。追加済みN〜Uは旧コードから参照されないため、削除せず残してよい。
-- Spotify設定だけを解除する場合は、DSLのSpotify設定画面から再認証せず、ブラウザのサイトデータにある `dslStreamingConfigV1`、`dslSpotifyRefreshToken`、`dslStreamingMetadataV1` を削除する。
+- Spotify設定だけを解除する場合は、ブラウザのサイトデータにある `dslStreamingConfigV1`、`dslSpotifyRefreshToken`、`dslStreamingMetadataV1`、`dslSpotifyMigrationPreviewV1` を削除する。管理トークンはタブを閉じると消える。
 - コードを戻す場合はバックアップブランチとの差分を確認し、`streaming-services.js`、`streaming-services.css` と `index.html` の読込2行を対象にする。
 - DataBankの既存A〜M列は今回のコードでは変更しないため、Spotify移行前データはそのまま残る。
 

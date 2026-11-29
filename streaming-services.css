@@ -1,60 +1,57 @@
-.streaming-migration-bar {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
+.streaming-admin-panel {
+  display: grid;
   gap: 10px;
-  padding: 9px 10px;
-  border: 1px solid rgba(29, 185, 84, .2);
+  padding: 14px;
+  border: 1px solid rgba(29, 185, 84, .22);
   border-radius: 8px;
   background: #101a17;
 }
 
-.streaming-migration-mark {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 50%;
-  background: #1db954;
-  color: #07130b;
-}
-
-.streaming-migration-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.streaming-migration-copy small,
-.streaming-migration-copy b {
+.streaming-admin-panel small,
+.streaming-admin-panel b,
+.streaming-admin-panel span {
   display: block;
 }
 
-.streaming-migration-copy small {
+.streaming-admin-panel small {
   color: #86efac;
   font-size: 8px;
   font-weight: 900;
 }
 
-.streaming-migration-copy b {
-  overflow: hidden;
-  margin-top: 2px;
-  color: #e4e4e7;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.streaming-admin-panel b {
+  color: #f4f4f5;
+  font-size: 14px;
 }
 
-.streaming-settings-button {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+.streaming-admin-panel #streamingAdminStatus {
+  margin-top: 2px;
+  color: #a1a1aa;
+  font-size: 9px;
+}
+
+.streaming-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.streaming-admin-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 10px;
   border: 1px solid rgba(255, 255, 255, .1);
   border-radius: 7px;
-  color: #a1a1aa;
+  color: #d4d4d8;
   background: #151923;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.streaming-admin-actions .btn:disabled {
+  opacity: .38;
 }
 
 .streaming-link-status {
@@ -156,10 +153,10 @@
   background: #1ed760;
 }
 
-.streaming-service-link.apple {
-  border-color: rgba(244, 114, 182, .22);
-  color: #fce7f3;
-  background: rgba(244, 114, 182, .1);
+.streaming-service-link.legacy {
+  border-color: rgba(161, 161, 170, .22);
+  color: #d4d4d8;
+  background: rgba(161, 161, 170, .08);
 }
 
 .streaming-service-link:only-child {
@@ -238,15 +235,100 @@
   line-height: 1.65;
 }
 
+.streaming-migration-progress {
+  display: grid;
+  gap: 7px;
+}
+
+.migration-progress-head,
+.migration-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  color: #a1a1aa;
+  font-size: 9px;
+}
+
+.migration-progress-head b {
+  color: #f4f4f5;
+}
+
+.migration-progress-track {
+  overflow: hidden;
+  height: 5px;
+  border-radius: 3px;
+  background: #27272a;
+}
+
+.migration-progress-track span {
+  height: 100%;
+  border-radius: inherit;
+  background: #1ed760;
+}
+
+.migration-counts span {
+  padding: 3px 5px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .03);
+}
+
+.migration-counts .confirmed {
+  color: #86efac;
+}
+
+.migration-counts .review {
+  color: #fde68a;
+}
+
+.streaming-migration-results {
+  display: grid;
+  max-height: 340px;
+  gap: 6px;
+  overflow: auto;
+}
+
+.migration-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, .8fr);
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, .18);
+}
+
+.migration-result b,
+.migration-result span,
+.migration-result small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.migration-result b {
+  font-size: 10px;
+}
+
+.migration-result span,
+.migration-result small {
+  color: #a1a1aa;
+  font-size: 8px;
+}
+
+.migration-result select {
+  min-width: 0;
+  border: 1px solid #3f3f46;
+  border-radius: 6px;
+  padding: 7px;
+  color: #e4e4e7;
+  background: #09090b;
+  font-size: 9px;
+}
+
 @media (max-width: 640px) {
-  .streaming-migration-bar {
-    align-items: flex-start;
-  }
-
-  .streaming-migration-copy b {
-    white-space: normal;
-  }
-
   .streaming-service-links {
     grid-template-columns: 1fr;
   }
@@ -257,5 +339,9 @@
 
   .streaming-service-link:only-child {
     grid-column: auto;
+  }
+
+  .migration-result {
+    grid-template-columns: 1fr;
   }
 }
