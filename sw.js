@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261130-migration-remaining-v8';
+const CACHE_NAME = 'dsl-shell-20261130-migration-final-five-v9';
 const SHELL = [
   './',
   'index.html',
