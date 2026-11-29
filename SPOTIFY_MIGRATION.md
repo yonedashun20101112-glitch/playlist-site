@@ -45,6 +45,35 @@ DSL曲
 
 フロントエンドは追加列がなくても動作する。追加列がある場合は自動的に読み込み、登録時にも同名パラメータをApps Scriptへ送る。移行処理は既存列を上書きせず、同じ行のサービス情報を更新する方式にする。
 
+Apps Script修正版はローカルの `apps-script/Code.gs` に配置し、`.gitignore` の `/apps-script/` で公開リポジトリから除外する。修正版では新規行のN〜U保存、複数曲の終了、既存曲への個別 `updateStreaming`、全21列の `getData` に対応する。終了操作はH列だけを書き換え、N〜Uには触れない。
+
+### Google Sheetsの準備
+
+シート名と変更範囲は次の2か所だけ。
+
+- `週間楽曲2025!N2:U2`
+- `週間楽曲2026!N2:U2`
+
+Apps Scriptエディタから `prepareSpotifyColumns()` を一度だけ実行すると、空欄であることを確認してから次の見出しを設定する。
+
+```text
+DSL Track ID | Spotify Track ID | Spotify URL | Apple Music ID
+Apple Music URL | ISRC | Album | Duration MS
+```
+
+N2:U2に別の値が一つでもある場合は、関数は書き込まず停止する。既存行のN4:Uは一括更新しない。3行目のサンプル、A〜M、登録日、終了日、期間には触れない。
+
+### Apps Scriptの更新
+
+1. Google Sheetsを複製するか、変更前のApps ScriptデプロイIDを控える。
+2. Apps Scriptの既存コードをローカル `apps-script/Code.gs` の内容へ置き換える。
+3. `prepareSpotifyColumns()` をエディタから実行する。
+4. `週間楽曲2025` と `週間楽曲2026` のN2:U2だけに見出しが入ったことを確認する。
+5. 「デプロイを管理」から既存Webアプリを編集し、「新しいバージョン」でデプロイする。
+6. DSLからテスト曲を1件登録し、同じ行のA/B/G/L/MとN〜Uを確認する。
+
+Webアプリの実行ユーザー、アクセス権、URLは既存デプロイの設定を維持する。Spotify Client SecretやAccess TokenをApps Script、Google Sheets、公開リポジトリへ保存しない。
+
 ## Spotify対応
 
 - Spotify楽曲URLからTrack IDを抽出。
@@ -80,7 +109,6 @@ Developer Modeや利用者数、利用可能APIにはSpotify側の制限があ�
 
 次段階:
 
-- DataBankのN〜U列をApps Scriptで永続化
 - 75分プレイリストとSpotifyプレイリストの差分表示
 - Playlist Snapshot IDを使った追加・削除検知
 - 最近再生した曲の取り込み
@@ -91,6 +119,7 @@ Spotify Web APIに変更通知のWebhookはないため、追加・削除検知�
 ## 復旧
 
 - 作業前状態はGitHubの `backup/pre-spotify-migration-20261129` ブランチに保存。
+- Apps Scriptを戻す場合は「デプロイを管理」で直前のバージョンへ戻す。追加済みN〜Uは旧コードから参照されないため、削除せず残してよい。
 - Spotify設定だけを解除する場合は、DSLのSpotify設定画面から再認証せず、ブラウザのサイトデータにある `dslStreamingConfigV1`、`dslSpotifyRefreshToken`、`dslStreamingMetadataV1` を削除する。
 - コードを戻す場合はバックアップブランチとの差分を確認し、`streaming-services.js`、`streaming-services.css` と `index.html` の読込2行を対象にする。
 - DataBankの既存A〜M列は今回のコードでは変更しないため、Spotify移行前データはそのまま残る。
