@@ -366,6 +366,54 @@
     };
   }
 
+  function durationInputValue(milliseconds) {
+    const total = Math.max(0, Math.round((Number(milliseconds) || 0) / 1000));
+    return total ? Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0') : '';
+  }
+
+  function durationMilliseconds(value) {
+    const text = String(value || '').trim();
+    if (!text) return 0;
+    if (/^\d+$/.test(text)) return Number(text);
+    const match = text.match(/^(\d+):([0-5]\d)$/);
+    return match ? (Number(match[1]) * 60 + Number(match[2])) * 1000 : 0;
+  }
+
+  function registrationMetadataFields() {
+    return {
+      spotifyTrackId: cleanValue($('inputSpotifyTrackId') && $('inputSpotifyTrackId').value),
+      album: cleanValue($('inputAlbum') && $('inputAlbum').value),
+      durationMs: durationMilliseconds($('inputDuration') && $('inputDuration').value) || '',
+      isrc: cleanValue($('inputIsrc') && $('inputIsrc').value).toUpperCase()
+    };
+  }
+
+  function fillRegistrationFields(data) {
+    if (!data) return;
+    if (data.title) $('inputTitle').value = data.title;
+    if (data.artist) $('inputArtist').value = data.artist;
+    if (data.img) $('inputImg').value = data.img;
+    if ($('inputSpotifyTrackId') && data.spotifyTrackId) $('inputSpotifyTrackId').value = data.spotifyTrackId;
+    if ($('inputAlbum') && data.album) $('inputAlbum').value = data.album;
+    if ($('inputDuration') && data.durationMs) $('inputDuration').value = durationInputValue(data.durationMs);
+    if ($('inputIsrc') && data.isrc) $('inputIsrc').value = data.isrc;
+  }
+
+  function clearRegistrationMetadataFields() {
+    ['inputSpotifyTrackId', 'inputAlbum', 'inputDuration', 'inputIsrc'].forEach(id => {
+      const input = $(id);
+      if (input) input.value = '';
+    });
+  }
+
+  function showRegistrationConnect(trackId) {
+    const status = $('streamingLinkStatus');
+    if (!status) return;
+    status.className = 'streaming-link-status spotify';
+    status.innerHTML = '<i class="fa-brands fa-spotify"></i><span>Track IDを確認しました。接続すると曲情報を自動入力できます。</span><button id="spotifyRegistrationConnect" type="button" class="btn streaming-connect-button">接続</button>';
+    $('spotifyRegistrationConnect').onclick = () => beginSpotifyAuthorization({ type: 'registration', trackId });
+  }
+
   async function loadSpotifyRegistrationMetadata(link) {
     const id = spotifyTrackId(link);
     if (!id) return null;
@@ -374,17 +422,20 @@
       status.className = 'streaming-link-status spotify';
       status.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>Spotifyの楽曲情報を確認中';
     }
+    const item = await fetchSpotifyTrack(id, false);
     const data = mergeStreamingValues({
       spotifyTrackId: id,
       spotifyUrl: 'https://open.spotify.com/track/' + id
-    }, spotifyTrackMetadata(await fetchSpotifyTrack(id, false)));
+    }, spotifyTrackMetadata(item));
     spotifyDraft = mergeStreamingValues(spotifyDraft, data);
-    if (data.title && !$('inputTitle').value.trim()) $('inputTitle').value = data.title;
-    if (data.artist && !$('inputArtist').value.trim()) $('inputArtist').value = data.artist;
-    if (data.img && !$('inputImg').value.trim()) $('inputImg').value = data.img;
+    fillRegistrationFields(data);
     if (status) {
       const details = [data.album, formatDuration(data.durationMs), data.isrc ? 'ISRC ' + data.isrc : ''].filter(Boolean).join(' / ');
-      status.innerHTML = '<i class="fa-brands fa-spotify"></i><span>' + (data.artist ? 'Spotify詳細を取得' + (details ? ' / ' + esc(details) : '') : 'Track IDを確認しました。Spotify接続後に曲情報を自動取得します。') + '</span>';
+      if (data.artist) {
+        status.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>Spotifyから自動入力しました' + (details ? ' / ' + esc(details) : '') + '</span>';
+      } else {
+        showRegistrationConnect(id);
+      }
     }
     return data;
   }
@@ -402,8 +453,10 @@
       appleMusicId: appleMusicTrackId(value),
       appleMusicUrl: value
     } : value ? { otherUrl: value } : {};
+    clearRegistrationMetadataFields();
     clearTimeout(lookupTimer);
     if (provider === 'spotify') {
+      if ($('inputSpotifyTrackId')) $('inputSpotifyTrackId').value = spotifyDraft.spotifyTrackId;
       status.className = 'streaming-link-status spotify';
       status.innerHTML = '<i class="fa-brands fa-spotify"></i><span>Spotify Track ID: ' + esc(spotifyDraft.spotifyTrackId) + '</span>';
       lookupTimer = setTimeout(() => loadSpotifyRegistrationMetadata(value), 320);
@@ -425,6 +478,11 @@
     status.className = 'streaming-link-status';
     status.innerHTML = '<i class="fa-brands fa-spotify"></i><span>Spotify楽曲URLを貼るとTrack IDを確認します。</span>';
     input.parentElement.appendChild(status);
+    const fields = document.createElement('div');
+    fields.id = 'streamingMetadataFields';
+    fields.className = 'streaming-metadata-fields';
+    fields.innerHTML = '<label>Spotify Track ID<input id="inputSpotifyTrackId" autocomplete="off" placeholder="自動取得・編集可"></label><label>アルバム<input id="inputAlbum" autocomplete="off" placeholder="自動取得・編集可"></label><label>再生時間<input id="inputDuration" inputmode="numeric" autocomplete="off" placeholder="例 3:45"></label><label>ISRC<input id="inputIsrc" autocomplete="off" placeholder="自動取得・編集可"></label>';
+    input.parentElement.appendChild(fields);
     input.addEventListener('input', updateLinkStatus);
   }
 
@@ -479,7 +537,8 @@
       spotifyDraft,
       provider === 'spotify' ? { spotifyTrackId: spotifyTrackId(link), spotifyUrl: link } : {},
       provider === 'appleMusic' ? { appleMusicId: appleMusicTrackId(link), appleMusicUrl: link } : {},
-      provider === 'other' ? { otherUrl: link } : {}
+      provider === 'other' ? { otherUrl: link } : {},
+      registrationMetadataFields()
     );
   }
 
@@ -569,6 +628,7 @@
   resetSongForm = function () {
     resetSongFormBeforeStreaming();
     spotifyDraft = {};
+    clearRegistrationMetadataFields();
     updateLinkStatus();
   };
 

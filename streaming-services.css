@@ -82,6 +82,55 @@
   color: #fbcfe8;
 }
 
+.streaming-link-status > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.streaming-connect-button {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 4px 9px;
+  border: 1px solid rgba(29, 185, 84, .32);
+  border-radius: 6px;
+  color: #052e16;
+  background: #1ed760;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.streaming-metadata-fields {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.streaming-metadata-fields label {
+  display: grid;
+  gap: 4px;
+  color: #71717a;
+  font-size: 8px;
+  font-weight: 900;
+}
+
+.streaming-metadata-fields input {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid #27272a;
+  border-radius: 7px;
+  padding: 7px 9px;
+  color: #e4e4e7;
+  background: #10131b;
+  font-size: 10px;
+}
+
+.streaming-metadata-fields input:focus {
+  border-color: rgba(29, 185, 84, .48);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(29, 185, 84, .08);
+}
+
 .streaming-service-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -200,6 +249,10 @@
 
   .streaming-service-links {
     grid-template-columns: 1fr;
+  }
+
+  .streaming-metadata-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .streaming-service-link:only-child {
