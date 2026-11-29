@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261130-playlist-api-v10';
+const CACHE_NAME = 'dsl-shell-20261130-chronical-playlists-v11';
 const SHELL = [
   './',
   'index.html',

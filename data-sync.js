@@ -115,7 +115,9 @@
   async function verifyAdminSession() {
     const token = localStorage.getItem(ADMIN_SESSION_KEY);
     const button = ensureAdminSettingsButton();
-    if (!token || !button) {
+    if (!token) {
+      window.DSL_PUBLIC_ADMIN_AUTHENTICATED = false;
+      if (typeof window.DSL_SET_INLINE_ADMIN_ACCESS === 'function') window.DSL_SET_INLINE_ADMIN_ACCESS(false);
       if (button) button.classList.add('hidden');
       return false;
     }
@@ -131,13 +133,15 @@
       if (result.status !== 'success' || !result.authenticated) throw new Error('未認証');
       window.DSL_PUBLIC_ADMIN_AUTHENTICATED = true;
       if (typeof window.DSL_SET_INLINE_ADMIN_ACCESS === 'function') window.DSL_SET_INLINE_ADMIN_ACCESS(true);
-      button.classList.remove('hidden');
-      button.onclick = () => openDeviceSettings(true);
+      if (button) {
+        button.classList.remove('hidden');
+        button.onclick = () => openDeviceSettings(true);
+      }
       return true;
     } catch (error) {
       window.DSL_PUBLIC_ADMIN_AUTHENTICATED = false;
       if (typeof window.DSL_SET_INLINE_ADMIN_ACCESS === 'function') window.DSL_SET_INLINE_ADMIN_ACCESS(false);
-      button.classList.add('hidden');
+      if (button) button.classList.add('hidden');
       return false;
     }
   }
@@ -182,6 +186,7 @@
       init({ reason: 'resume' });
       verifyAdminSession();
     });
+    window.addEventListener('pageshow', () => verifyAdminSession());
     window.addEventListener('online', () => init({ force: true, reason: 'online' }));
     setInterval(() => {
       if (!document.hidden) init({ reason: 'interval' });

@@ -28,6 +28,7 @@ async function main() {
   if (!streaming.includes('PLAYLIST_API.createPath()') || !streaming.includes('PLAYLIST_API.itemsPath(playlist.id)')) throw new Error('Public playlist flow does not use current endpoints');
   if (!streaming.includes("if (!hasInlineAdminAccess()) return alert")) throw new Error('Public playlist operation is not admin-gated');
   if (!streaming.includes('openSeventyFive: openSeventyFiveSpotifyPreview') || !streaming.includes('openDate: openPublicDateSpotifyPreview')) throw new Error('Public playlist actions are not exposed');
+  if (!streaming.includes('public75PlaylistButton') || !streaming.includes('publicDatePlaylistButton')) throw new Error('Chronical Stream playlist controls are missing');
   if (!sync.includes("const adminTools = authenticated") || !sync.includes('deviceCreate75Playlist') || !sync.includes('deviceCreateDatePlaylist')) throw new Error('Authenticated public controls are missing');
   if (!streaming.includes("adminAction('startSpotifyHandoff'") || !streaming.includes("adminAction('claimSpotifyHandoff'")) throw new Error('Standalone Spotify handoff is missing');
 

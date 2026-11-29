@@ -350,6 +350,59 @@
   opacity: .38;
 }
 
+.public-playlist-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid rgba(30, 215, 96, .22);
+  border-radius: 8px;
+  background: rgba(30, 215, 96, .06);
+}
+
+.public-playlist-action[hidden],
+.public-date-playlist-button[hidden] {
+  display: none !important;
+}
+
+.public-playlist-copy {
+  min-width: 0;
+}
+
+.public-playlist-copy small,
+.public-playlist-copy b {
+  display: block;
+}
+
+.public-playlist-copy small {
+  color: #4ade80;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+
+.public-playlist-copy b {
+  margin-top: 2px;
+  color: #e2e8f0;
+  font-size: 10px;
+}
+
+.chronical-date-controls {
+  display: grid !important;
+  grid-template-columns: minmax(150px, 1fr) auto auto;
+  width: 100%;
+  max-width: none !important;
+}
+
+.chronical-date-controls .spotify-playlist-button,
+.public-playlist-action .spotify-playlist-button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
 .spotify-settings {
   display: grid;
   gap: 12px;
@@ -571,6 +624,27 @@
 }
 
 @media (max-width: 640px) {
+  .public-playlist-action {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .chronical-date-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .chronical-date-controls input {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+
+  .chronical-date-controls #historyBtn,
+  .chronical-date-controls .spotify-playlist-button {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
   .device-playlist-date {
     grid-template-columns: 1fr;
   }

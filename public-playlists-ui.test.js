@@ -39,18 +39,21 @@ async function main() {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: 'http://127.0.0.1:8767/?ui-auth=1' });
   await new Promise(resolve => setTimeout(resolve, 4500));
-  const desktop = JSON.parse((await evaluate(`JSON.stringify((()=>{const button=document.getElementById('adminSettingsButton');button&&button.click();return {settingsVisible:!!button&&!button.classList.contains('hidden'),has75:!!document.getElementById('deviceCreate75Playlist'),hasDate:!!document.getElementById('deviceCreateDatePlaylist'),hasAdminLink:!!document.querySelector('.device-settings-panel a[href="admin.html"]')}})())`)).result.result.value);
-  if (!desktop.settingsVisible || !desktop.has75 || !desktop.hasDate || desktop.hasAdminLink) throw new Error('Authenticated public controls are incorrect: '+JSON.stringify(desktop));
+  const desktop = JSON.parse((await evaluate(`JSON.stringify((()=>{const visible=element=>!!element&&element.getClientRects().length>0&&getComputedStyle(element).display!=='none',settings=document.getElementById('adminSettingsButton'),a=document.getElementById('public75PlaylistButton'),b=document.getElementById('publicDatePlaylistButton'),card=document.querySelector('.chronical-card');return {settingsVisible:visible(settings),direct75:visible(a),directDate:visible(b),insideChronical:!!card&&card.contains(a)&&card.contains(b)}})())`)).result.result.value);
+  if (!desktop.settingsVisible || !desktop.direct75 || !desktop.directDate || !desktop.insideChronical) throw new Error('Authenticated public controls are incorrect: '+JSON.stringify(desktop));
+
+  const flows = JSON.parse((await evaluate(`JSON.stringify((()=>{const song={title:'UIテスト曲',artist:'UIテスト',regDate:'2026/01/01',removedDate:'Active',days:1,img:'',link:'#',durationMs:180000};tracks=[song];masters=[{...song,history:[song],totalDays:1}];window.DSL_SET_INLINE_ADMIN_ACCESS(true);const input=document.getElementById('historyDate'),a=document.getElementById('public75PlaylistButton'),b=document.getElementById('publicDatePlaylistButton');input.value='2026-11-29';input.dispatchEvent(new Event('input',{bubbles:true}));const enabled75=!a.disabled,enabledDate=!b.disabled;a.click();const title75=document.querySelector('#modalContent h3')?.textContent||'';closeModal();b.click();const titleDate=document.querySelector('#modalContent h3')?.textContent||'';closeModal();return {enabled75,enabledDate,title75,titleDate}})())`)).result.result.value);
+  if (!flows.enabled75 || !flows.enabledDate || flows.title75 !== 'DailySoundLog 75 MINUTES' || flows.titleDate !== '2026年11月29日の記録') throw new Error('Direct playlist flows are incorrect: '+JSON.stringify(flows));
 
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
-  const mobile = JSON.parse((await evaluate(`JSON.stringify((()=>{const a=document.getElementById('deviceCreate75Playlist'),b=document.getElementById('deviceCreateDatePlaylist'),panel=document.querySelector('.device-settings-panel');return {a:a&&a.getBoundingClientRect().height,b:b&&b.getBoundingClientRect().height,overflow:panel&&panel.scrollWidth>panel.clientWidth}})())`)).result.result.value);
+  const mobile = JSON.parse((await evaluate(`JSON.stringify((()=>{const a=document.getElementById('public75PlaylistButton'),b=document.getElementById('publicDatePlaylistButton'),panel=document.querySelector('.chronical-card');return {a:a&&a.getBoundingClientRect().height,b:b&&b.getBoundingClientRect().height,overflow:panel&&panel.scrollWidth>panel.clientWidth}})())`)).result.result.value);
   if (mobile.a < 44 || mobile.b < 44 || mobile.overflow) throw new Error('Mobile playlist controls are not touch-safe: '+JSON.stringify(mobile));
 
   await evaluate(`localStorage.removeItem('dslAdminDeviceSessionV1')`);
   await send('Page.navigate', { url: 'http://127.0.0.1:8767/?ui-public=1' });
   await new Promise(resolve => setTimeout(resolve, 1800));
-  const publicVisible = (await evaluate(`(()=>{const button=document.getElementById('adminSettingsButton');return !!button&&!button.classList.contains('hidden')})()`)).result.result.value;
-  if (publicVisible) throw new Error('Playlist settings are visible to an unauthenticated viewer');
+  const publicVisible = (await evaluate(`(()=>{const controls=['adminSettingsButton','public75PlaylistButton','publicDatePlaylistButton'].map(id=>document.getElementById(id));return controls.some(button=>button&&button.getClientRects().length>0&&getComputedStyle(button).display!=='none')})()`)).result.result.value;
+  if (publicVisible) throw new Error('Playlist controls are visible to an unauthenticated viewer');
 
   console.log('Public playlist UI tests passed');
   socket.close();

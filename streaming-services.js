@@ -774,12 +774,15 @@
     if (inlineAdminAuthorized) {
       installRegistrationUI();
       installInlineEndButton();
+      installPublicPlaylistControls();
       installChronicalSpotify();
       updateChronicalPlaylistAction();
+      updatePublicPlaylistControls();
       updateOut();
       maybeResumeSpotifyAction();
     } else {
       updateChronicalPlaylistAction();
+      updatePublicPlaylistControls();
     }
   };
 
@@ -1078,6 +1081,10 @@
   function installChronicalSpotify() {
     const action = $('chronicalPlaylistAction');
     const button = $('chronicalPlaylistButton');
+    if ($('publicDatePlaylistButton')) {
+      if (action) action.remove();
+      return;
+    }
     if (!action || !button) return;
     action.hidden = !hasInlineAdminAccess();
     if (!hasInlineAdminAccess()) return;
@@ -1089,10 +1096,15 @@
   }
 
   updateChronicalPlaylistAction = function () {
+    updatePublicPlaylistControls();
     const panel = $('chronicalPlaylistAction');
     const button = $('chronicalPlaylistButton');
     const count = $('chronicalPlaylistCount');
     const input = $('historyDate');
+    if ($('publicDatePlaylistButton')) {
+      if (panel) panel.remove();
+      return;
+    }
     if (!panel || !button || !count || !input) return;
     if (!hasInlineAdminAccess()) {
       panel.hidden = true;
@@ -1155,6 +1167,66 @@
       songs,
       pendingAction: { type: 'chronical', date: value }
     });
+  }
+
+  function setPublicPlaylistControlVisibility(element, visible) {
+    if (!element) return;
+    element.hidden = !visible;
+    element.classList.toggle('hidden', !visible);
+  }
+
+  function updatePublicPlaylistControls() {
+    const allowed = hasInlineAdminAccess();
+    const action = $('public75PlaylistAction');
+    const button75 = $('public75PlaylistButton');
+    const count75 = $('public75PlaylistCount');
+    const dateButton = $('publicDatePlaylistButton');
+    const input = $('historyDate');
+    setPublicPlaylistControlVisibility(action, allowed);
+    setPublicPlaylistControlVisibility(dateButton, allowed);
+    if (!allowed) return;
+    const songs75 = seventyFiveMinuteTracks();
+    if (button75) button75.disabled = !songs75.length;
+    if (count75) count75.textContent = songs75.length ? songs75.length + '曲を候補にSpotifyへ保存' : '登録中の曲がありません';
+    const dateSongs = input && input.value ? chronicalTracksForDate(input.value) : [];
+    if (dateButton) {
+      dateButton.disabled = !input || !input.value || !dateSongs.length;
+      dateButton.title = !input || !input.value ? '日付を選択してください' : dateSongs.length ? chronicalPlaylistTitle(input.value) + 'を作成' : 'この日の対象曲はありません';
+    }
+  }
+
+  function installPublicPlaylistControls() {
+    const input = $('historyDate');
+    const dateRow = input && input.parentElement;
+    if (!input || !dateRow) return;
+    dateRow.classList.add('chronical-date-controls');
+    if (!$('public75PlaylistAction')) {
+      const action = document.createElement('div');
+      action.id = 'public75PlaylistAction';
+      action.className = 'public-playlist-action hidden';
+      action.hidden = true;
+      action.innerHTML = '<div class="public-playlist-copy"><small>75 MINUTES</small><b id="public75PlaylistCount">登録中の曲から作成</b></div><button id="public75PlaylistButton" type="button" class="btn spotify-playlist-button"><i class="fa-brands fa-spotify"></i>Spotifyで作成</button>';
+      dateRow.before(action);
+      $('public75PlaylistButton').onclick = openSeventyFiveSpotifyPreview;
+    }
+    if (!$('publicDatePlaylistButton')) {
+      const button = document.createElement('button');
+      button.id = 'publicDatePlaylistButton';
+      button.type = 'button';
+      button.className = 'btn spotify-playlist-button public-date-playlist-button hidden';
+      button.hidden = true;
+      button.innerHTML = '<i class="fa-brands fa-spotify"></i>Spotifyで作成';
+      button.onclick = () => openPublicDateSpotifyPreview(input.value);
+      dateRow.appendChild(button);
+    }
+    if (!input.dataset.spotifyPlaylistBound) {
+      input.dataset.spotifyPlaylistBound = '1';
+      input.addEventListener('input', updatePublicPlaylistControls);
+      input.addEventListener('change', updatePublicPlaylistControls);
+    }
+    const legacyAction = $('chronicalPlaylistAction');
+    if (legacyAction) legacyAction.remove();
+    updatePublicPlaylistControls();
   }
 
   function openSpotifyPlaylistPreview(options) {
@@ -1478,6 +1550,7 @@
     renderAllBeforeStreaming();
     renderAdminStatus();
     renderMigrationPreview();
+    updatePublicPlaylistControls();
     maybeResumeSpotifyAction();
   };
 
@@ -1489,6 +1562,7 @@
     }
     importClientIdFromUrl();
     installRegistrationUI();
+    installPublicPlaylistControls();
     installChronicalSpotify();
     installAdminPanel();
     updateLinkStatus();
