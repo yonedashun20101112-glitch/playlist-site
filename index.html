@@ -1316,6 +1316,17 @@ function installDsl2027Styles(){
     .chronical-card #situation{margin:0 0 9px;border-radius:7px;background:rgba(129,140,248,.07)}
     .chronical-card #historyResults{max-height:240px;gap:7px}
     .chronical-card #historyResults .card{border-radius:7px!important;background:#111623}
+    .chronical-playlist-action{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:10px;border:1px solid rgba(250,250,250,.12);border-radius:8px;background:#0e121b}
+    .chronical-playlist-copy{min-width:0}
+    .chronical-playlist-copy small,.chronical-playlist-copy b{display:block}
+    .chronical-playlist-copy small{color:#71717a;font-size:8px;font-weight:900}
+    .chronical-playlist-copy b{margin-top:2px;color:#e4e4e7;font-size:10px}
+    .apple-playlist-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;min-height:36px;padding:8px 12px;border:1px solid rgba(250,250,250,.18);border-radius:8px;background:#f5f5f7;color:#111827;font-size:10px;font-weight:900}
+    .apple-playlist-button:disabled{cursor:not-allowed;opacity:.38}
+    .apple-playlist-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:260px;overflow-y:auto;padding-right:3px}
+    .apple-playlist-song{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid rgba(255,255,255,.08);border-radius:7px;background:#111623}
+    .apple-playlist-song .poster,.apple-playlist-song .no-poster{width:34px;height:34px;flex:0 0 34px;border-radius:6px}
+    .apple-playlist-status{padding:10px;border:1px solid rgba(56,189,248,.18);border-radius:7px;background:rgba(56,189,248,.07);color:#bae6fd;font-size:10px;font-weight:800}
     .chronical-card:has(#streamArea.hidden){grid-template-columns:1fr}
     .chronical-card:has(#streamArea.hidden)>div:first-child,.chronical-card:has(#streamArea.hidden)>div:nth-child(2){grid-column:1}
     @media(max-width:640px){
@@ -1339,6 +1350,9 @@ function installDsl2027Styles(){
       .chronical-card{grid-template-columns:1fr;padding:14px!important;gap:10px}
       .chronical-card>div:first-child,.chronical-card>div:nth-child(2),.chronical-card #streamArea{grid-column:1;grid-row:auto}
       .chronical-card #streamArea{padding:11px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.08)}
+      .chronical-playlist-action{align-items:stretch;flex-direction:column}
+      .apple-playlist-button{width:100%}
+      .apple-playlist-preview{grid-template-columns:1fr;max-height:230px}
       .ranking-overview{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
       .ranking-overview-main{grid-column:1 / -1}
       .ranking-overview-main h4{font-size:19px}
@@ -1446,6 +1460,75 @@ searchHistory=function(){
   if(summary)summary.innerHTML='<span class="text-indigo-300 font-black">'+parts[0]+'年'+parts[1]+'月'+parts[2]+'日</span><br><span class="text-zinc-400">この日に在籍していた曲 '+active.length+'件</span>';
   if(results)results.innerHTML=active.map(row=>'<button class="btn card history-compact flex items-center gap-2 text-left" data-song-title="'+esc(row.title)+'" data-song-artist="'+esc(row.artist)+'">'+cover(row.img)+'<span class="min-w-0 flex-1"><b class="block text-[11px] truncate">'+esc(row.title)+'</b><span class="block text-[9px] text-zinc-400 truncate">'+esc(row.artist)+'</span></span><span class="text-[9px] text-indigo-300 font-digital flex-shrink-0">'+durationLabel(row.days)+'</span></button>').join('')||'<p class="text-xs text-zinc-500 text-center py-6 font-bold">この日に在籍していた曲はありません。</p>';
 };
+
+function chronicalTracksForDate(value){
+  const parts=String(value||'').split('-').map(Number);if(parts.length!==3||parts.some(part=>!part))return[];
+  const target=new Date(parts[0],parts[1]-1,parts[2]),seen=new Set();
+  return tracks.filter(row=>{const start=parseDate(row.regDate),end=row.removedDate==='Active'?new Date():parseDate(row.removedDate);return start&&end&&start<=target&&target<=end}).sort(sortOldest).filter(row=>{const key=songKey(row.title,row.artist);if(seen.has(key))return false;seen.add(key);return true});
+}
+
+function chronicalPlaylistTitle(value){
+  const parts=String(value||'').split('-').map(Number);return parts.length===3?parts[0]+'年'+parts[1]+'月'+parts[2]+'日の記録':'音楽の記録';
+}
+
+function installChronicalPlaylistAction(){
+  const stream=$('streamArea');if(!stream||$('chronicalPlaylistAction'))return;
+  const panel=document.createElement('div');panel.id='chronicalPlaylistAction';panel.className='chronical-playlist-action hidden';panel.innerHTML='<div class="chronical-playlist-copy"><small>APPLE MUSIC PLAYLIST</small><b id="chronicalPlaylistCount">対象曲を選択してください</b></div><button id="chronicalPlaylistButton" class="btn apple-playlist-button" disabled><i class="fa-brands fa-apple"></i>プレイリストを作成</button>';
+  stream.appendChild(panel);$('chronicalPlaylistButton').onclick=openChronicalPlaylistPreview;
+}
+
+function updateChronicalPlaylistAction(){
+  const panel=$('chronicalPlaylistAction'),button=$('chronicalPlaylistButton'),count=$('chronicalPlaylistCount'),input=$('historyDate');if(!panel||!button||!count||!input)return;
+  const songs=chronicalTracksForDate(input.value);panel.classList.remove('hidden');button.disabled=!songs.length;count.textContent=songs.length?songs.length+'曲を「'+chronicalPlaylistTitle(input.value)+'」として保存':'この日の対象曲はありません';
+}
+
+function showDslModal(html){
+  $('modalContent').innerHTML=html;$('modal').classList.remove('opacity-0','pointer-events-none');$('modalBox').classList.remove('modal-show');void $('modalBox').offsetWidth;$('modalBox').classList.add('modal-show');
+}
+
+function openChronicalPlaylistPreview(){
+  const input=$('historyDate'),value=input&&input.value,songs=chronicalTracksForDate(value);if(!value)return alert('日付を選択してください。');if(!songs.length)return alert('この日に在籍していた曲はありません。');
+  const list=songs.map(song=>'<div class="apple-playlist-song">'+cover(song.img)+'<span class="min-w-0"><b class="block text-[10px] truncate">'+esc(song.title)+'</b><span class="block text-[8px] text-zinc-500 truncate">'+esc(song.artist)+'</span></span></div>').join('');
+  showDslModal('<div class="pr-10"><p class="text-[9px] text-pink-300 font-black">APPLE MUSIC</p><h3 class="text-xl font-black mt-1">'+esc(chronicalPlaylistTitle(value))+'</h3><p class="text-xs text-zinc-400 mt-1">この日に在籍していた'+songs.length+'曲を新しいプレイリストとして保存します。</p></div><div class="apple-playlist-preview">'+list+'</div><div id="applePlaylistStatus" class="apple-playlist-status">初回はApple Musicへのアクセス許可が表示されます。</div><button id="applePlaylistConfirm" class="btn apple-playlist-button w-full"><i class="fa-brands fa-apple"></i>Apple Musicに保存</button>');
+  $('applePlaylistConfirm').onclick=()=>createChronicalApplePlaylist(value,songs);
+}
+
+function appleSongIdFromLink(link){
+  const queryId=appleTrackId(link);if(queryId)return queryId;
+  try{const url=new URL(link||'');const match=url.pathname.match(/\/song\/[^/]+\/(\d+)\/?$/);return match?match[1]:''}catch(error){return''}
+}
+
+async function resolveAppleSongId(song){
+  const direct=appleSongIdFromLink(song.link);if(direct)return direct;
+  const url='https://itunes.apple.com/search?term='+encodeURIComponent(song.title+' '+song.artist)+'&country=JP&media=music&entity=song&limit=15',response=await fetch(url);if(!response.ok)return'';
+  const data=await response.json(),title=norm(song.title),artist=norm(song.artist),rows=Array.isArray(data.results)?data.results:[];
+  const match=rows.find(row=>norm(row.trackName)===title&&(norm(row.artistName)===artist||norm(row.artistName).includes(artist)||artist.includes(norm(row.artistName))));return match&&match.trackId?String(match.trackId):'';
+}
+
+function loadMusicKitScript(){
+  if(window.MusicKit)return Promise.resolve(window.MusicKit);
+  return new Promise((resolve,reject)=>{let script=$('musicKitScript');if(script){script.addEventListener('load',()=>resolve(window.MusicKit),{once:true});script.addEventListener('error',()=>reject(new Error('Apple Music認証を読み込めませんでした。')),{once:true});return}script=document.createElement('script');script.id='musicKitScript';script.src='https://js-cdn.music.apple.com/musickit/v3/musickit.js';script.onload=()=>resolve(window.MusicKit);script.onerror=()=>reject(new Error('Apple Music認証を読み込めませんでした。'));document.head.appendChild(script)});
+}
+
+async function fetchAppleMusicDeveloperToken(){
+  const endpoint=(window.DSL_APPLE_MUSIC_TOKEN_ENDPOINT||localStorage.getItem('dslAppleMusicTokenEndpoint')||GAS_URL+'?action=appleMusicDeveloperToken'),response=await fetch(endpoint,{method:'GET',mode:'cors'});if(!response.ok)throw new Error('Apple Music連携用トークンを取得できませんでした。');
+  const text=await response.text();let payload={};try{payload=JSON.parse(text)}catch(error){}const token=String(payload.developerToken||payload.token||(!Object.keys(payload).length?text:'')).trim();if(token.split('.').length!==3)throw new Error('Apple Music連携の初期設定がまだ完了していません。');return token;
+}
+
+async function createChronicalApplePlaylist(value,songs){
+  const button=$('applePlaylistConfirm'),status=$('applePlaylistStatus');if(!button||button.disabled)return;button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>曲を照合中';status.textContent='Apple Music上の曲を確認しています。';
+  try{
+    const resolved=await Promise.all(songs.map(async song=>({song,id:await resolveAppleSongId(song)}))),ids=[...new Set(resolved.map(item=>item.id).filter(Boolean))],missing=resolved.filter(item=>!item.id);if(!ids.length)throw new Error('Apple Musicで対象曲を確認できませんでした。');
+    status.textContent=ids.length+'曲を確認しました。Apple Musicへの接続を開始します。';button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i>Apple Musicに接続中';
+    const developerToken=await fetchAppleMusicDeveloperToken();await loadMusicKitScript();if(!window.MusicKit)throw new Error('Apple Music認証を開始できませんでした。');window.MusicKit.configure({developerToken,app:{name:'Daily Sound Log',build:'1.0.0'}});const music=window.MusicKit.getInstance(),userToken=await music.authorize();if(!userToken)throw new Error('Apple Musicへのアクセスが許可されませんでした。');
+    const response=await fetch('https://api.music.apple.com/v1/me/library/playlists',{method:'POST',headers:{Authorization:'Bearer '+developerToken,'Music-User-Token':userToken,'Content-Type':'application/json'},body:JSON.stringify({attributes:{name:chronicalPlaylistTitle(value),description:'DSL クロニカルストリームから作成'},relationships:{tracks:{data:ids.map(id=>({id,type:'songs'}))}}})});if(!response.ok){let detail='';try{detail=(await response.json()).errors&&'Apple Music API '+response.status}catch(error){}throw new Error(detail||'プレイリストを保存できませんでした。')}
+    status.innerHTML='<i class="fa-solid fa-circle-check mr-1"></i>'+ids.length+'曲をApple Musicに保存しました。'+(missing.length?'<br><span class="text-zinc-400">照合できなかった'+missing.length+'曲は除外しました。</span>':'');button.innerHTML='<i class="fa-solid fa-check"></i>保存完了';
+  }catch(error){status.textContent=error&&error.message?error.message:'プレイリストを作成できませんでした。';button.disabled=false;button.innerHTML='<i class="fa-brands fa-apple"></i>もう一度試す'}
+}
+
+installChronicalPlaylistAction();
+const searchHistoryWithApplePlaylist=searchHistory;
+searchHistory=function(){searchHistoryWithApplePlaylist();updateChronicalPlaylistAction()};
 
 renderTopArtists=function(){
   const box=$('topArtistsArea');if(!box)return;
