@@ -608,16 +608,42 @@
     const input = $('inputLink');
     if (!input || $('streamingLinkStatus')) return;
     input.placeholder = 'Spotify楽曲URL（任意・手動登録可）';
+    const linkRow = input.parentElement;
+    linkRow.classList.add('registration-link-row');
+    const linkWrap = document.createElement('div');
+    linkWrap.className = 'registration-link-wrap';
+    linkRow.insertBefore(linkWrap, input);
+    linkWrap.appendChild(input);
     const status = document.createElement('div');
     status.id = 'streamingLinkStatus';
     status.className = 'streaming-link-status';
     status.innerHTML = '<i class="fa-brands fa-spotify"></i><span>Spotify楽曲URLを貼るとTrack IDを確認します。</span>';
-    input.parentElement.appendChild(status);
+    linkWrap.appendChild(status);
+    const advanced = document.createElement('details');
+    advanced.id = 'registrationAdvanced';
+    advanced.className = 'registration-disclosure';
+    advanced.innerHTML = '<summary><span><i class="fa-solid fa-sliders"></i>詳細情報</span><small>画像・アルバム・ID</small></summary><div class="registration-disclosure-body"></div>';
+    linkRow.insertAdjacentElement('afterend', advanced);
+    const advancedBody = advanced.querySelector('.registration-disclosure-body');
+    const imageInput = $('inputImg');
+    if (imageInput) advancedBody.appendChild(imageInput);
     const fields = document.createElement('div');
     fields.id = 'streamingMetadataFields';
     fields.className = 'streaming-metadata-fields';
     fields.innerHTML = '<label>Spotify Track ID<input id="inputSpotifyTrackId" autocomplete="off" placeholder="自動取得・編集可"></label><label>アルバム<input id="inputAlbum" autocomplete="off" placeholder="自動取得・編集可"></label><label>再生時間<input id="inputDuration" inputmode="numeric" autocomplete="off" placeholder="例 3:45"></label><label>ISRC<input id="inputIsrc" autocomplete="off" placeholder="自動取得・編集可"></label>';
-    input.parentElement.appendChild(fields);
+    advancedBody.appendChild(fields);
+    const out = $('inputOut');
+    if (out && !out.closest('.registration-end-disclosure')) {
+      const outBlock = out.parentElement;
+      const endDisclosure = document.createElement('details');
+      endDisclosure.id = 'registrationEndDisclosure';
+      endDisclosure.className = 'registration-disclosure registration-end-disclosure';
+      endDisclosure.innerHTML = '<summary><span><i class="fa-solid fa-stop"></i>登録終了も行う</span><small>任意</small></summary><div id="registrationEndBody" class="registration-disclosure-body"></div>';
+      outBlock.parentElement.insertBefore(endDisclosure, outBlock);
+      endDisclosure.querySelector('#registrationEndBody').appendChild(outBlock);
+      endDisclosure.addEventListener('toggle', () => requestAnimationFrame(refreshFormHeight));
+    }
+    advanced.addEventListener('toggle', () => requestAnimationFrame(refreshFormHeight));
     input.addEventListener('input', updateLinkStatus);
   }
 
@@ -671,7 +697,9 @@
     button.className = 'btn inline-end-tracks-button';
     button.innerHTML = '<i class="fa-solid fa-stop"></i>選択曲を登録終了';
     button.onclick = endSelectedInlineTracks;
-    $('songSubmit').insertAdjacentElement('afterend', button);
+    const host = $('registrationEndBody') || $('songSubmit').parentElement;
+    host.appendChild(button);
+    refreshFormHeight();
   }
 
   window.DSL_SET_INLINE_ADMIN_ACCESS = function (enabled) {

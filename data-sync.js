@@ -96,7 +96,7 @@
     button.className = 'btn public-admin-settings hidden';
     button.setAttribute('aria-label', '端末設定');
     button.title = '端末設定';
-    button.innerHTML = '<i class="fa-solid fa-gear"></i>';
+    button.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
     header.insertBefore(button, navigation);
     return button;
   }

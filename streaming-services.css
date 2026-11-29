@@ -133,6 +133,117 @@
   font-weight: 900;
 }
 
+.registration-link-row {
+  display: block !important;
+}
+
+.registration-link-wrap {
+  display: grid;
+  gap: 7px;
+}
+
+.registration-disclosure {
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 10px;
+  background: rgba(9, 9, 11, .42);
+  overflow: hidden;
+}
+
+.registration-disclosure summary {
+  min-height: 42px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #d4d4d8;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  list-style: none;
+}
+
+.registration-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.registration-disclosure summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.registration-disclosure summary small {
+  color: #71717a;
+  font-size: 9px;
+}
+
+.registration-disclosure[open] summary {
+  border-bottom: 1px solid rgba(255, 255, 255, .07);
+  color: #fda4af;
+}
+
+.registration-disclosure-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+}
+
+.registration-disclosure-body > input {
+  width: 100%;
+}
+
+.registration-end-disclosure select {
+  max-height: 116px;
+}
+
+@media (max-width: 640px) {
+  .site-header {
+    position: sticky;
+  }
+
+  .public-admin-settings:not(.hidden) {
+    position: absolute;
+    top: 11px;
+    right: 12px;
+    z-index: 3;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, .94);
+    box-shadow: 0 8px 20px rgba(2, 6, 23, .32);
+  }
+
+  .site-header .brand-btn {
+    padding-right: 48px;
+  }
+
+  #formBox {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  #formBox > div {
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+    gap: 10px !important;
+  }
+
+  #formBox input,
+  #formBox select {
+    min-height: 40px;
+  }
+
+  .streaming-link-status {
+    padding: 7px 9px;
+  }
+
+  .streaming-metadata-fields {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+}
+
 .streaming-metadata-fields {
   grid-column: 1 / -1;
   display: grid;
