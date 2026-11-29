@@ -72,6 +72,8 @@ N2:U2に別の値が一つでもある場合は、関数は書き込まず停止
 5. 「デプロイを管理」から既存Webアプリを編集し、「新しいバージョン」でデプロイする。
 6. DSLからテスト曲を1件登録し、同じ行のA/B/G/L/MとN〜Uを確認する。
 
+`appsscript.json` では既存のSheets操作に必要な `spreadsheets` と、Spotifyのトークン交換に必要な `script.external_request` を明示する。コード更新後はApps Scriptエディタで `authorizeExternalRequests()` を一度実行し、権限確認画面で外部サービスへの接続を許可する。この関数はSpotifyの公開ページへ認証情報なしでアクセスするだけで、管理トークン、端末セッション、Google Sheetsのデータは読み書きしない。権限承認後はWebアプリを新しいバージョンとして再デプロイする。
+
 Webアプリの実行ユーザー、アクセス権、URLは既存デプロイの設定を維持する。Spotify Client SecretやAccess TokenをApps Script、Google Sheets、公開リポジトリへ保存しない。更新処理はPOSTに限定し、Script Propertiesに保存した管理トークンのSHA-256ハッシュを照合する。GETは公開用データ取得だけを許可する。
 
 ## Spotify対応
