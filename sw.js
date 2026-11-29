@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261130-sync-v2';
+const CACHE_NAME = 'dsl-shell-20261130-inline-admin-v3';
 const SHELL = [
   './',
   'index.html',

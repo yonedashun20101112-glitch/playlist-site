@@ -9,6 +9,9 @@
   const PENDING_KEY = 'dslSpotifyPendingAction';
   const AUTH_STATUS_KEY = 'dslSpotifyAuthStatus';
   const ADMIN_TOKEN_KEY = 'dslAdminToken';
+  const DEVICE_SESSION_KEY = 'dslAdminDeviceSessionV1';
+  const ADMIN_SPOTIFY_KEY = 'dslAdminSpotifyV1';
+  const ADMIN_SPOTIFY_CLIENT_KEY = 'dslAdminSpotifyClientId';
   const MIGRATION_KEY = 'dslSpotifyMigrationPreviewV1';
   const SPOTIFY_SCOPES = ['playlist-modify-private'];
   const ADMIN_MODE = new URLSearchParams(location.search).get('admin') === '1';
@@ -23,6 +26,11 @@
   let resumingSpotifyAction = false;
   let migrationStopRequested = false;
   let migrationRunning = false;
+  let inlineAdminAuthorized = false;
+
+  function hasInlineAdminAccess() {
+    return ADMIN_MODE || inlineAdminAuthorized;
+  }
 
   function readJson(storage, key, fallback) {
     try {
@@ -294,23 +302,35 @@
     if (payload.access_token) storageSet(sessionStorage, ACCESS_KEY, payload.access_token);
     if (payload.expires_in) storageSet(sessionStorage, EXPIRES_KEY, String(Date.now() + payload.expires_in * 1000 - 30000));
     if (payload.refresh_token) storageSet(localStorage, REFRESH_KEY, payload.refresh_token);
+    const existing = readJson(localStorage, ADMIN_SPOTIFY_KEY, {});
+    if (inlineAdminAuthorized || existing.refreshToken) {
+      storageSet(localStorage, ADMIN_SPOTIFY_KEY, JSON.stringify({
+        accessToken: payload.access_token || existing.accessToken || '',
+        expiresAt: payload.expires_in ? Date.now() + payload.expires_in * 1000 - 30000 : existing.expiresAt || 0,
+        refreshToken: payload.refresh_token || existing.refreshToken || ''
+      }));
+    }
   }
 
   function currentAccessToken() {
     const token = sessionStorage.getItem(ACCESS_KEY);
     const expiresAt = Number(sessionStorage.getItem(EXPIRES_KEY) || 0);
-    return token && expiresAt > Date.now() ? token : '';
+    if (token && expiresAt > Date.now()) return token;
+    const adminSpotify = readJson(localStorage, ADMIN_SPOTIFY_KEY, {});
+    return adminSpotify.accessToken && Number(adminSpotify.expiresAt || 0) > Date.now() ? adminSpotify.accessToken : '';
   }
 
   async function refreshSpotifyAccess() {
-    const refreshToken = localStorage.getItem(REFRESH_KEY);
-    if (!streamingConfig.clientId || !refreshToken) return '';
+    const adminSpotify = readJson(localStorage, ADMIN_SPOTIFY_KEY, {});
+    const clientId = streamingConfig.clientId || localStorage.getItem(ADMIN_SPOTIFY_CLIENT_KEY) || '';
+    const refreshToken = localStorage.getItem(REFRESH_KEY) || adminSpotify.refreshToken || '';
+    if (!clientId || !refreshToken) return '';
     try {
       const response = await fetch('https://accounts.spotify.com/api/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
-          client_id: streamingConfig.clientId,
+          client_id: clientId,
           grant_type: 'refresh_token',
           refresh_token: refreshToken
         })
@@ -601,6 +621,71 @@
     input.addEventListener('input', updateLinkStatus);
   }
 
+  function adminSession() {
+    return localStorage.getItem(DEVICE_SESSION_KEY) || '';
+  }
+
+  async function endSelectedInlineTracks() {
+    const year = $('inputYear').value;
+    const selected = [...$('inputOut').selectedOptions].map(option => option.value).filter(Boolean);
+    if (!selected.length) return alert('登録終了にする曲を選択してください。');
+    const rows = selected.map(value => {
+      const parts = value.split('|||');
+      const title = parts[0] || '';
+      const artist = parts.slice(1).join('|||');
+      const track = tracks.find(item => item.year === year && item.removedDate === 'Active' && songKey(item.title, item.artist) === songKey(title, artist));
+      return track ? { year, row: track.sourceIndex, title: track.title, artist: track.artist } : null;
+    }).filter(Boolean);
+    if (!rows.length) return alert('対象曲の最新行を確認できませんでした。データを更新してください。');
+    const button = $('inlineEndTracksButton');
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = '終了処理中...';
+    try {
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        mode: 'cors',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'endTracks', adminSession: adminSession(), rows })
+      });
+      const result = await response.json();
+      if (result.status !== 'success') throw new Error(result.message || '登録終了に失敗しました。');
+      if (!(result.updated || []).length) throw new Error('対象曲は既に変更されています。最新データを取得してください。');
+      [...$('inputOut').options].forEach(option => { option.selected = false; });
+      await init({ force: true, reason: 'inline-end' });
+      alert(result.updated.length + '曲を登録終了にしました。');
+    } catch (error) {
+      alert('登録終了に失敗しました。\n詳細: ' + error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  }
+
+  function installInlineEndButton() {
+    if ($('inlineEndTracksButton') || !$('songSubmit')) return;
+    const button = document.createElement('button');
+    button.id = 'inlineEndTracksButton';
+    button.type = 'button';
+    button.className = 'btn inline-end-tracks-button';
+    button.innerHTML = '<i class="fa-solid fa-stop"></i>選択曲を登録終了';
+    button.onclick = endSelectedInlineTracks;
+    $('songSubmit').insertAdjacentElement('afterend', button);
+  }
+
+  window.DSL_SET_INLINE_ADMIN_ACCESS = function (enabled) {
+    inlineAdminAuthorized = !!enabled;
+    const formToggle = $('formToggle');
+    const formCard = formToggle && formToggle.closest('.card');
+    if (formCard) formCard.hidden = !inlineAdminAuthorized;
+    if (inlineAdminAuthorized) {
+      installRegistrationUI();
+      installInlineEndButton();
+      updateOut();
+    }
+  };
+
   function adminToken() {
     return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
   }
@@ -634,7 +719,7 @@
     const formCard = formToggle && formToggle.closest('.card');
     const chronicalAction = $('chronicalPlaylistAction');
     if (!ADMIN_MODE) {
-      if (formCard) formCard.hidden = true;
+      if (formCard) formCard.hidden = !inlineAdminAuthorized;
       if (chronicalAction) chronicalAction.hidden = true;
       return;
     }
@@ -653,7 +738,7 @@
   }
 
   function openSpotifySettings(message = '') {
-    if (!ADMIN_MODE) return;
+    if (!hasInlineAdminAccess()) return;
     showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">DSL ADMIN</p><h3 class="text-xl font-black mt-1">Spotify管理認証</h3><p class="text-xs text-zinc-400 mt-1">設定値は公開ソースへ書き込まず、この端末にのみ保存します。</p></div><div class="spotify-settings"><label>Spotify Client ID<input id="spotifyClientIdInput" value="' + esc(streamingConfig.clientId) + '" autocomplete="off" placeholder="Spotify Developer DashboardのClient ID"></label><label>DSL管理トークン<input id="dslAdminTokenInput" type="password" value="' + esc(adminToken()) + '" autocomplete="off" placeholder="Apps Scriptで発行した管理トークン"></label><div class="spotify-settings-note">Redirect URI<br><b>' + esc(redirectUri()) + '</b><br>Spotify Developer Dashboardへ完全一致で登録してください。iPhoneではSafariの同じタブで接続してください。管理トークンはタブを閉じると消去されます。' + (message ? '<br><span class="text-amber-200">' + esc(message) + '</span>' : '') + '</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="spotifySettingsSave" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black">設定を保存</button><button id="spotifyShareSettings" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black"><i class="fa-solid fa-share-nodes"></i>Client ID設定を共有</button><button id="spotifyVerifyConnection" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black"><i class="fa-solid fa-signal"></i>接続状態を確認</button><button id="spotifyConnect" class="btn spotify-playlist-button"><i class="fa-brands fa-spotify"></i>Spotifyに接続</button></div></div>');
     const save = () => {
       streamingConfig.clientId = $('spotifyClientIdInput').value.trim();
@@ -739,7 +824,7 @@
   }
 
   submitSong = function () {
-    if (!ADMIN_MODE) return alert('楽曲の登録は管理画面からのみ実行できます。');
+    if (!hasInlineAdminAccess() || !adminSession()) return alert('この端末の管理認証を確認できません。');
     const year = $('inputYear').value;
     const title = $('inputTitle').value.trim();
     const artist = $('inputArtist').value.trim();
@@ -755,7 +840,7 @@
     button.disabled = true;
     const parameters = {
       action: 'addSong',
-      adminToken: adminToken(),
+      adminSession: adminSession(),
       year,
       title,
       artist,
@@ -772,41 +857,8 @@
       album: service.album || '',
       durationMs: service.durationMs || ''
     };
-    if (!parameters.adminToken) {
-      button.textContent = original;
-      button.disabled = false;
-      openSpotifySettings('登録前にDSL管理トークンを入力してください。');
-      return;
-    }
-    fetch(GAS_URL, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(parameters) }).then(response => response.json()).then(result => {
+    fetch(GAS_URL, { method: 'POST', mode: 'cors', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(parameters) }).then(response => response.json()).then(async result => {
       if (result.status !== 'success') throw new Error(result.message || '登録失敗');
-      const now = new Date();
-      const raw = String(now.getMonth() + 1).padStart(2, '0') + '/' + String(now.getDate()).padStart(2, '0');
-      const today = year + '/' + raw;
-      outTracks.forEach(value => {
-        const [oldTitle, oldArtist] = value.split('|||');
-        const row = tracks.find(item => item.year === year && item.removedDate === 'Active' && songKey(item.title, item.artist) === songKey(oldTitle, oldArtist));
-        if (row) {
-          row.rawRem = raw;
-          row.removedDate = today;
-          row.days = daysBetween(parseDate(row.regDate), parseDate(today));
-        }
-      });
-      const row = {
-        year,
-        title,
-        artist,
-        days: 1,
-        img: parameters.img,
-        link: parameters.link || '#',
-        rawReg: raw,
-        rawRem: 'Active',
-        regDate: today,
-        removedDate: 'Active',
-        sourceIndex: 99999,
-        ...service
-      };
-      tracks.unshift(row);
       streamingMetadata[metadataKey(title, artist)] = mergeStreamingValues(streamingMetadata[metadataKey(title, artist)], service);
       saveMetadata();
       if (mediaIntent) {
@@ -816,11 +868,9 @@
         mediaTagChecked.delete(key);
         delete mediaTagCache[key];
       }
-      rebuildMasters();
-      localStorage.setItem('tracks', JSON.stringify(tracks));
-      renderAll();
-      if (mediaIntent) queueMediaTagScanChecked([{ title, artist }]);
       resetSongForm();
+      await init({ force: true, reason: 'inline-add' });
+      if (mediaIntent) queueMediaTagScanChecked([{ title, artist }]);
       alert(mediaIntent ? '新曲を登録し、作品情報の検索を開始しました。' : '新曲を登録しました。');
       if (mediaIntent) setTimeout(() => openModal(title, artist), 200);
     }).catch(error => alert('送信に失敗しました。\n詳細: ' + error.message)).finally(() => {
@@ -1269,6 +1319,11 @@
   };
 
   function installStreamingServices() {
+    const sharedClientId = localStorage.getItem(ADMIN_SPOTIFY_CLIENT_KEY) || '';
+    if (!streamingConfig.clientId && sharedClientId) {
+      streamingConfig.clientId = sharedClientId;
+      saveConfig();
+    }
     importClientIdFromUrl();
     installRegistrationUI();
     installChronicalSpotify();
