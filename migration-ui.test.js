@@ -63,6 +63,30 @@ async function main() {
   if (!state.buttons || confirmed.status !== 'confirmed' || !confirmed.approved) throw new Error('same-ISRC candidate was not approved');
   if (confirmed.candidates.length !== 1 || review.status !== 'review') throw new Error('candidate grouping or cautious review failed');
   if (state.writeActions.length) throw new Error('preview controls sent a DataBank write: ' + state.writeActions.join(','));
+  await evaluate(`(() => {
+    const results = Array.from({length:336}, (_, index) => {
+      const selected = index < 298 ? {id:'track-'+index,url:'https://open.spotify.com/track/track-'+index,name:'Song '+index,artist:'Artist'} : null;
+      return {key:'song'+index+'|||artist',title:'Song '+index,artist:'Artist',status:index<227?'confirmed':'review',selected,candidates:selected?[selected]:[],approved:index<227};
+    });
+    const file = new File([JSON.stringify({status:'complete',cursor:336,total:336,results,version:2})], 'recommended.json', {type:'application/json'});
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const input = document.getElementById('migrationImportFile');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const imported = JSON.parse((await evaluate(`JSON.stringify((() => {
+    const rows = JSON.parse(localStorage.getItem('dslAdminMigrationV1')).results;
+    return {
+      approved: rows.filter(row => row.approved && row.selected).length,
+      recommended: rows.filter(row => !row.approved && row.selected).length,
+      manual: rows.filter(row => !row.selected).length,
+      status: document.getElementById('migrationImportStatus').textContent
+    };
+  })())`)).result.result.value);
+  if (imported.approved !== 227 || imported.recommended !== 71 || imported.manual !== 38) throw new Error('import counts changed: ' + JSON.stringify(imported));
+  if (!imported.status.includes('227') || !imported.status.includes('71') || !imported.status.includes('38')) throw new Error('import summary is incomplete');
   console.log('Migration UI preview tests passed');
   socket.close();
 }
