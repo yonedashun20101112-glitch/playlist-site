@@ -51,6 +51,7 @@ async function main() {
   const writesBefore = (await evaluate(`window.__networkWrites || 0`)).result.result.value;
   await evaluate(`document.getElementById('migrationReclassify').click()`);
   await evaluate(`document.getElementById('migrationApprove').click()`);
+  await evaluate(`document.getElementById('migrationApproveConfirm').click()`);
   const state = JSON.parse((await evaluate(`JSON.stringify({
     buttons: ['migrationStart','migrationReclassify','migrationApprove','migrationExport'].every(id => !!document.getElementById(id)),
     migration: JSON.parse(localStorage.getItem('dslAdminMigrationV1')),
@@ -87,6 +88,19 @@ async function main() {
   })())`)).result.result.value);
   if (imported.approved !== 227 || imported.recommended !== 71 || imported.manual !== 38) throw new Error('import counts changed: ' + JSON.stringify(imported));
   if (!imported.status.includes('227') || !imported.status.includes('71') || !imported.status.includes('38')) throw new Error('import summary is incomplete');
+  await evaluate(`document.getElementById('migrationApprove').click()`);
+  const reviewState = JSON.parse((await evaluate(`JSON.stringify({
+    title: document.querySelector('#modalContent .modal-title h2').textContent,
+    rows: document.querySelectorAll('#modalContent .migration-item').length,
+    confirm: document.getElementById('migrationApproveConfirm').textContent
+  })`)).result.result.value);
+  if (reviewState.rows !== 71 || !reviewState.title.includes('71') || !reviewState.confirm.includes('71')) throw new Error('71-song approval review is incomplete: ' + JSON.stringify(reviewState));
+  await evaluate(`document.getElementById('migrationApproveConfirm').click()`);
+  const approvedAfterReview = JSON.parse((await evaluate(`JSON.stringify((() => {
+    const rows = JSON.parse(localStorage.getItem('dslAdminMigrationV1')).results;
+    return {approved:rows.filter(row=>row.approved&&row.selected).length,manual:rows.filter(row=>!row.selected).length};
+  })())`)).result.result.value);
+  if (approvedAfterReview.approved !== 298 || approvedAfterReview.manual !== 38) throw new Error('bulk approval changed unexpected rows: ' + JSON.stringify(approvedAfterReview));
   console.log('Migration UI preview tests passed');
   socket.close();
 }
