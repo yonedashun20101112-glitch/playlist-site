@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261130-mobile-form-v4';
+const CACHE_NAME = 'dsl-shell-20261130-migration-v5';
 const SHELL = [
   './',
   'index.html',
@@ -6,6 +6,7 @@ const SHELL = [
   'spotify-callback.html',
   'admin.css',
   'admin.js',
+  'migration-matcher.js',
   'data-sync.js',
   'site.webmanifest',
   'icon-192.png',

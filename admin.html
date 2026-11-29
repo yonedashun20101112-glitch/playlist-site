@@ -106,7 +106,7 @@
           <div class="panel-head"><div><small>MIGRATION</small><h2>Spotifyリンク照合</h2></div><span id="migrationState">未実行</span></div>
           <div class="progress-track"><span id="migrationBar"></span></div>
           <div id="migrationCounts" class="count-strip"></div>
-          <div class="panel-actions"><button id="migrationStart" class="primary-button"><i class="fa-solid fa-play"></i>プレビュー開始</button><button id="migrationExport" class="secondary-button" disabled><i class="fa-solid fa-download"></i>結果JSON</button></div>
+          <div class="panel-actions"><button id="migrationStart" class="primary-button"><i class="fa-solid fa-play"></i>プレビュー開始</button><button id="migrationReclassify" class="secondary-button"><i class="fa-solid fa-wand-magic-sparkles"></i>既存結果を再分析</button><button id="migrationApprove" class="secondary-button" disabled><i class="fa-solid fa-check-double"></i>確定候補を一括承認</button><button id="migrationExport" class="secondary-button" disabled><i class="fa-solid fa-download"></i>結果JSON</button></div>
           <div id="migrationList" class="migration-list"></div>
         </section>
         <section class="panel">
@@ -165,6 +165,7 @@
 
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-box"><button id="modalClose" class="icon-button modal-close" aria-label="閉じる"><i class="fa-solid fa-xmark"></i></button><div id="modalContent"></div></div></div>
   <div id="toast" class="toast" role="status"></div>
-  <script src="admin.js?v=20261130"></script>
+  <script src="migration-matcher.js?v=20261130"></script>
+  <script src="admin.js?v=20261130-migration-v2"></script>
 </body>
 </html>
