@@ -115,6 +115,17 @@ Webアプリの実行ユーザー、アクセス権、URLは既存デプロイ�
 
 Developer Modeや利用者数、利用可能APIにはSpotify側の制限がある。管理表示以外ではSpotify認証を要求しない。
 
+### iPhone Safari
+
+- Spotify Developer DashboardのRedirect URIは `https://yonedashun20101112-glitch.github.io/playlist-site/` を末尾スラッシュまで完全一致で登録する。
+- WindowsとiPhoneはブラウザ保存領域を共有しない。Windowsの管理画面にある「Client ID設定を共有」で、Client IDだけを含む管理URLをiPhoneへ送れる。管理トークンやアクセストークンは含まれない。
+- iPhoneでは受け取ったURLをSafariで開き、管理トークンを別途入力してからSpotifyへ接続する。
+- PKCEのverifier、state、復帰予定操作はOAuth往復中だけlocalStorageへ保存し、認証完了または失敗時に削除する。Spotifyアプリへ切り替わっても同じSafari領域から復帰できる。
+- Spotifyからの復帰先はクエリなしの公開ルートで固定し、トークン交換後に管理URLへ戻す。これによりSpotifyへ登録するRedirect URIは1件でよい。
+- Access TokenはsessionStorage、Refresh TokenはlocalStorageに保存する。再読み込み時はRefresh TokenからAccess Tokenを更新する。認証情報をGoogle Sheets、Apps Script、GitHubへ送信しない。
+- ホーム画面へ追加したWebアプリはSafariと保存領域が分離されるため、Spotify接続はSafariで行う。Safariのプライベートブラウズでは認証状態を永続化できない。
+- 管理画面の「接続状態を確認」でSpotifyの `/me` を呼び、期限切れ、再認証、ネットワークエラーを確認できる。
+
 ## 段階導入
 
 今回実装:

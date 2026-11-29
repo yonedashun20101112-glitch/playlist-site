@@ -6,6 +6,7 @@
   const REFRESH_KEY = 'dslSpotifyRefreshToken';
   const AUTH_KEY = 'dslSpotifyAuthRequest';
   const PENDING_KEY = 'dslSpotifyPendingAction';
+  const AUTH_STATUS_KEY = 'dslSpotifyAuthStatus';
   const ADMIN_TOKEN_KEY = 'dslAdminToken';
   const MIGRATION_KEY = 'dslSpotifyMigrationPreviewV1';
   const SPOTIFY_SCOPES = ['playlist-modify-private'];
@@ -40,6 +41,28 @@
 
   function saveConfig() {
     localStorage.setItem(CONFIG_KEY, JSON.stringify(streamingConfig));
+  }
+
+  function storageSet(storage, key, value) {
+    try {
+      storage.setItem(key, value);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function storageRemove(storage, key) {
+    try { storage.removeItem(key); } catch (error) {}
+  }
+
+  function setAuthStatus(type, message) {
+    storageSet(localStorage, AUTH_STATUS_KEY, JSON.stringify({ type, message, at: Date.now() }));
+    renderAdminStatus();
+  }
+
+  function authStatus() {
+    return readJson(localStorage, AUTH_STATUS_KEY, null);
   }
 
   function saveMetadata() {
@@ -241,6 +264,13 @@
     return location.origin + location.pathname;
   }
 
+  function adminUrl(status = '') {
+    const url = new URL(redirectUri());
+    url.searchParams.set('admin', '1');
+    if (status) url.searchParams.set('spotify', status);
+    return url.toString();
+  }
+
   function randomString(length = 64) {
     const bytes = crypto.getRandomValues(new Uint8Array(length));
     return Array.from(bytes, byte => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~'[byte % 66]).join('');
@@ -257,9 +287,9 @@
   }
 
   function storeTokens(payload) {
-    if (payload.access_token) sessionStorage.setItem(ACCESS_KEY, payload.access_token);
-    if (payload.expires_in) sessionStorage.setItem(EXPIRES_KEY, String(Date.now() + payload.expires_in * 1000 - 30000));
-    if (payload.refresh_token) localStorage.setItem(REFRESH_KEY, payload.refresh_token);
+    if (payload.access_token) storageSet(sessionStorage, ACCESS_KEY, payload.access_token);
+    if (payload.expires_in) storageSet(sessionStorage, EXPIRES_KEY, String(Date.now() + payload.expires_in * 1000 - 30000));
+    if (payload.refresh_token) storageSet(localStorage, REFRESH_KEY, payload.refresh_token);
   }
 
   function currentAccessToken() {
@@ -271,19 +301,29 @@
   async function refreshSpotifyAccess() {
     const refreshToken = localStorage.getItem(REFRESH_KEY);
     if (!streamingConfig.clientId || !refreshToken) return '';
-    const response = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: streamingConfig.clientId,
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken
-      })
-    });
-    if (!response.ok) return '';
-    const payload = await response.json();
-    storeTokens(payload);
-    return currentAccessToken();
+    try {
+      const response = await fetch('https://accounts.spotify.com/api/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: streamingConfig.clientId,
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken
+        })
+      });
+      if (!response.ok) {
+        if (response.status === 400 || response.status === 401) storageRemove(localStorage, REFRESH_KEY);
+        setAuthStatus('error', 'Spotify接続の更新に失敗しました（' + response.status + '）。もう一度接続してください。');
+        return '';
+      }
+      const payload = await response.json();
+      storeTokens(payload);
+      setAuthStatus('success', 'Spotify接続を更新しました。');
+      return currentAccessToken();
+    } catch (error) {
+      setAuthStatus('error', 'ネットワークのためSpotify接続を更新できませんでした。');
+      return '';
+    }
   }
 
   async function beginSpotifyAuthorization(pendingAction) {
@@ -291,9 +331,22 @@
       openSpotifySettings('SpotifyのClient IDを設定すると接続できます。');
       return null;
     }
+    if (navigator.standalone && !confirm('iPhoneのホーム画面版はSafariと認証情報を共有できません。Safariで管理URLを開いて接続してください。続けますか？')) return null;
     const verifier = randomString(72);
     const state = randomString(24);
-    sessionStorage.setItem(AUTH_KEY, JSON.stringify({ verifier, state, pendingAction: pendingAction || null }));
+    const request = {
+      verifier,
+      state,
+      pendingAction: pendingAction || null,
+      clientId: streamingConfig.clientId,
+      redirectUri: redirectUri(),
+      createdAt: Date.now()
+    };
+    if (!storageSet(localStorage, AUTH_KEY, JSON.stringify(request))) {
+      setAuthStatus('error', 'Safariのサイトデータを利用できないため接続を開始できません。プライベートブラウズを終了して再試行してください。');
+      openSpotifySettings('SafariのサイトデータへPKCE情報を一時保存できませんでした。');
+      return null;
+    }
     const parameters = new URLSearchParams({
       client_id: streamingConfig.clientId,
       response_type: 'code',
@@ -304,6 +357,7 @@
       scope: SPOTIFY_SCOPES.join(' '),
       show_dialog: 'false'
     });
+    setAuthStatus('pending', 'Spotifyの認証画面から戻るのを待っています。');
     location.assign('https://accounts.spotify.com/authorize?' + parameters.toString());
     return null;
   }
@@ -318,33 +372,51 @@
     const state = parameters.get('state');
     const error = parameters.get('error');
     if (!code && !error) return;
-    const request = readJson(sessionStorage, AUTH_KEY, {});
-    history.replaceState({}, document.title, redirectUri());
+    const request = readJson(localStorage, AUTH_KEY, readJson(sessionStorage, AUTH_KEY, {}));
+    const returnUrl = adminUrl();
     if (error) {
-      sessionStorage.removeItem(AUTH_KEY);
-      setTimeout(() => alert('Spotifyへの接続がキャンセルされました。'), 0);
+      storageRemove(localStorage, AUTH_KEY);
+      storageRemove(sessionStorage, AUTH_KEY);
+      history.replaceState({}, document.title, returnUrl);
+      setAuthStatus('error', error === 'access_denied' ? 'Spotifyへの接続がキャンセルされました。' : 'Spotify認証エラー: ' + error);
       return;
     }
-    if (!request.verifier || request.state !== state) {
-      setTimeout(() => alert('Spotify認証の確認情報が一致しませんでした。もう一度接続してください。'), 0);
+    if (!request.verifier || request.state !== state || !request.createdAt || Date.now() - request.createdAt > 15 * 60 * 1000) {
+      storageRemove(localStorage, AUTH_KEY);
+      storageRemove(sessionStorage, AUTH_KEY);
+      history.replaceState({}, document.title, returnUrl);
+      setAuthStatus('error', 'Spotify認証の確認情報が見つからないか期限切れです。Safariの同じタブからもう一度接続してください。');
       return;
+    }
+    const clientId = request.clientId || streamingConfig.clientId;
+    if (!streamingConfig.clientId && clientId) {
+      streamingConfig.clientId = clientId;
+      saveConfig();
     }
     const response = await fetch('https://accounts.spotify.com/api/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
-        client_id: streamingConfig.clientId,
+        client_id: clientId,
         grant_type: 'authorization_code',
         code,
-        redirect_uri: redirectUri(),
+        redirect_uri: request.redirectUri || redirectUri(),
         code_verifier: request.verifier
       })
     });
-    if (!response.ok) throw new Error('Spotify認証を完了できませんでした。');
+    if (!response.ok) {
+      storageRemove(localStorage, AUTH_KEY);
+      storageRemove(sessionStorage, AUTH_KEY);
+      history.replaceState({}, document.title, returnUrl);
+      setAuthStatus('error', 'Spotify認証を完了できませんでした（' + response.status + '）。Redirect URIとClient IDを確認してください。');
+      return;
+    }
     storeTokens(await response.json());
-    sessionStorage.removeItem(AUTH_KEY);
-    if (request.pendingAction) sessionStorage.setItem(PENDING_KEY, JSON.stringify(request.pendingAction));
-    renderAdminStatus();
+    storageRemove(localStorage, AUTH_KEY);
+    storageRemove(sessionStorage, AUTH_KEY);
+    if (request.pendingAction) storageSet(localStorage, PENDING_KEY, JSON.stringify(request.pendingAction));
+    setAuthStatus('success', 'Spotifyに接続しました。');
+    location.replace(adminUrl('connected'));
   }
 
   function wait(milliseconds) {
@@ -534,6 +606,23 @@
     if (!status) return;
     const connected = !!currentAccessToken() || !!localStorage.getItem(REFRESH_KEY);
     status.textContent = (streamingConfig.clientId ? 'Client ID設定済み' : 'Client ID未設定') + ' / ' + (connected ? 'Spotify接続済み' : 'Spotify未接続') + ' / ' + (adminToken() ? '管理認証入力済み' : '管理認証未入力');
+    const detail = $('streamingAuthDetail');
+    const last = authStatus();
+    if (detail) {
+      detail.className = 'streaming-auth-detail ' + (last ? last.type : '');
+      detail.textContent = last ? last.message : 'Spotify認証は管理機能を使うときだけ必要です。';
+    }
+  }
+
+  function importClientIdFromUrl() {
+    const url = new URL(location.href);
+    const clientId = cleanValue(url.searchParams.get('spotify_client_id'));
+    if (!clientId || !/^[A-Za-z0-9]{16,64}$/.test(clientId)) return;
+    streamingConfig.clientId = clientId;
+    saveConfig();
+    url.searchParams.delete('spotify_client_id');
+    history.replaceState({}, document.title, url.toString());
+    setAuthStatus('success', 'この端末へSpotify Client IDを設定しました。管理トークンは別途入力してください。');
   }
 
   function installAdminPanel() {
@@ -550,7 +639,7 @@
     const panel = document.createElement('div');
     panel.id = 'streamingAdminPanel';
     panel.className = 'streaming-admin-panel';
-    panel.innerHTML = '<div><small>DSL ADMIN</small><b>Spotify管理</b><span id="streamingAdminStatus"></span></div><div class="streaming-admin-actions"><button id="streamingSettingsButton" class="btn"><i class="fa-solid fa-lock"></i>認証設定</button><button id="migrationPreviewButton" class="btn"><i class="fa-brands fa-spotify"></i>移行プレビュー</button><button id="migrationDownloadButton" class="btn" disabled><i class="fa-solid fa-download"></i>結果JSON</button></div><div id="migrationProgress" class="streaming-migration-progress hidden"></div><div id="migrationResults" class="streaming-migration-results hidden"></div>';
+    panel.innerHTML = '<div><small>DSL ADMIN</small><b>Spotify管理</b><span id="streamingAdminStatus"></span><span id="streamingAuthDetail" class="streaming-auth-detail"></span></div><div class="streaming-admin-actions"><button id="streamingSettingsButton" class="btn"><i class="fa-solid fa-lock"></i>認証設定</button><button id="migrationPreviewButton" class="btn"><i class="fa-brands fa-spotify"></i>移行プレビュー</button><button id="migrationDownloadButton" class="btn" disabled><i class="fa-solid fa-download"></i>結果JSON</button></div><div id="migrationProgress" class="streaming-migration-progress hidden"></div><div id="migrationResults" class="streaming-migration-results hidden"></div>';
     formCard.parentElement.insertBefore(panel, formCard);
     $('streamingSettingsButton').onclick = () => openSpotifySettings();
     $('migrationPreviewButton').onclick = runMigrationPreview;
@@ -561,7 +650,7 @@
 
   function openSpotifySettings(message = '') {
     if (!ADMIN_MODE) return;
-    showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">DSL ADMIN</p><h3 class="text-xl font-black mt-1">Spotify管理認証</h3><p class="text-xs text-zinc-400 mt-1">設定値は公開ソースへ書き込まず、この端末にのみ保存します。</p></div><div class="spotify-settings"><label>Spotify Client ID<input id="spotifyClientIdInput" value="' + esc(streamingConfig.clientId) + '" autocomplete="off" placeholder="Spotify Developer DashboardのClient ID"></label><label>DSL管理トークン<input id="dslAdminTokenInput" type="password" value="' + esc(adminToken()) + '" autocomplete="off" placeholder="Apps Scriptで発行した管理トークン"></label><div class="spotify-settings-note">Redirect URI<br><b>' + esc(redirectUri()) + '</b><br>Spotify Developer Dashboardへ登録してください。管理トークンはタブを閉じると消去されます。' + (message ? '<br><span class="text-amber-200">' + esc(message) + '</span>' : '') + '</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="spotifySettingsSave" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black">設定を保存</button><button id="spotifyConnect" class="btn spotify-playlist-button"><i class="fa-brands fa-spotify"></i>Spotifyに接続</button></div></div>');
+    showDslModal('<div class="pr-10"><p class="text-[9px] text-green-300 font-black">DSL ADMIN</p><h3 class="text-xl font-black mt-1">Spotify管理認証</h3><p class="text-xs text-zinc-400 mt-1">設定値は公開ソースへ書き込まず、この端末にのみ保存します。</p></div><div class="spotify-settings"><label>Spotify Client ID<input id="spotifyClientIdInput" value="' + esc(streamingConfig.clientId) + '" autocomplete="off" placeholder="Spotify Developer DashboardのClient ID"></label><label>DSL管理トークン<input id="dslAdminTokenInput" type="password" value="' + esc(adminToken()) + '" autocomplete="off" placeholder="Apps Scriptで発行した管理トークン"></label><div class="spotify-settings-note">Redirect URI<br><b>' + esc(redirectUri()) + '</b><br>Spotify Developer Dashboardへ完全一致で登録してください。iPhoneではSafariの同じタブで接続してください。管理トークンはタブを閉じると消去されます。' + (message ? '<br><span class="text-amber-200">' + esc(message) + '</span>' : '') + '</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button id="spotifySettingsSave" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black">設定を保存</button><button id="spotifyShareSettings" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black"><i class="fa-solid fa-share-nodes"></i>Client ID設定を共有</button><button id="spotifyVerifyConnection" class="btn border border-zinc-700 bg-zinc-900 rounded-lg px-4 py-2 text-xs font-black"><i class="fa-solid fa-signal"></i>接続状態を確認</button><button id="spotifyConnect" class="btn spotify-playlist-button"><i class="fa-brands fa-spotify"></i>Spotifyに接続</button></div></div>');
     const save = () => {
       streamingConfig.clientId = $('spotifyClientIdInput').value.trim();
       sessionStorage.setItem(ADMIN_TOKEN_KEY, $('dslAdminTokenInput').value.trim());
@@ -576,6 +665,60 @@
       save();
       await beginSpotifyAuthorization({ type: 'settings' });
     };
+    $('spotifyShareSettings').onclick = async () => {
+      save();
+      await shareClientIdSettings();
+    };
+    $('spotifyVerifyConnection').onclick = async () => {
+      save();
+      await verifySpotifyConnection();
+      openSpotifySettings(authStatus() && authStatus().message || '接続状態を確認しました。');
+    };
+  }
+
+  async function shareClientIdSettings() {
+    if (!streamingConfig.clientId) return openSpotifySettings('共有する前にClient IDを入力してください。');
+    const url = new URL(adminUrl());
+    url.searchParams.set('spotify_client_id', streamingConfig.clientId);
+    const text = url.toString();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'DSL Spotify管理設定', text: 'iPhoneのSafariで開いてください。管理トークンは含まれていません。', url: text });
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        alert('Client ID設定リンクをコピーしました。管理トークンは含まれていません。');
+      } else {
+        prompt('このURLをiPhoneのSafariで開いてください。', text);
+      }
+    } catch (error) {
+      if (error && error.name !== 'AbortError') prompt('このURLをiPhoneのSafariで開いてください。', text);
+    }
+  }
+
+  async function verifySpotifyConnection() {
+    let token = currentAccessToken();
+    if (!token) token = await refreshSpotifyAccess();
+    if (!token) {
+      setAuthStatus('error', '有効なSpotify接続がありません。「Spotifyに接続」を実行してください。');
+      return false;
+    }
+    try {
+      const response = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: 'Bearer ' + token } });
+      if (!response.ok) {
+        if (response.status === 401) {
+          storageRemove(sessionStorage, ACCESS_KEY);
+          storageRemove(sessionStorage, EXPIRES_KEY);
+        }
+        setAuthStatus('error', 'Spotify接続を確認できませんでした（' + response.status + '）。');
+        return false;
+      }
+      const profile = await response.json();
+      setAuthStatus('success', 'Spotify接続は正常です' + (profile.display_name ? ' / ' + profile.display_name : '') + '。');
+      return true;
+    } catch (error) {
+      setAuthStatus('error', 'ネットワークのためSpotify接続を確認できませんでした。');
+      return false;
+    }
   }
 
   function metadataFromRegistration(title, artist, link) {
@@ -1091,10 +1234,11 @@
 
   async function maybeResumeSpotifyAction() {
     if (resumingSpotifyAction || !masters.length) return;
-    const pending = readJson(sessionStorage, PENDING_KEY, null);
+    const pending = readJson(localStorage, PENDING_KEY, readJson(sessionStorage, PENDING_KEY, null));
     if (!pending) return;
     resumingSpotifyAction = true;
-    sessionStorage.removeItem(PENDING_KEY);
+    storageRemove(localStorage, PENDING_KEY);
+    storageRemove(sessionStorage, PENDING_KEY);
     if (pending.type === 'chronical' && pending.date) {
       const input = $('historyDate');
       if (input) input.value = pending.date;
@@ -1121,11 +1265,18 @@
   };
 
   function installStreamingServices() {
+    importClientIdFromUrl();
     installRegistrationUI();
     installChronicalSpotify();
     installAdminPanel();
     updateLinkStatus();
-    handleSpotifyCallback().then(maybeResumeSpotifyAction).catch(error => setTimeout(() => alert(error.message), 0));
+    handleSpotifyCallback().then(maybeResumeSpotifyAction).catch(error => {
+      setAuthStatus('error', 'Spotify認証処理でエラーが発生しました: ' + (error.message || error));
+    });
+    window.addEventListener('pageshow', () => {
+      renderAdminStatus();
+      maybeResumeSpotifyAction();
+    });
   }
 
   installStreamingServices();
