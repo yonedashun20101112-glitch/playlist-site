@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261130-admin-v1';
+const CACHE_NAME = 'dsl-shell-20261130-sync-v2';
 const SHELL = [
   './',
   'index.html',
@@ -6,6 +6,7 @@ const SHELL = [
   'spotify-callback.html',
   'admin.css',
   'admin.js',
+  'data-sync.js',
   'site.webmanifest',
   'icon-192.png',
   'icon-512.png'

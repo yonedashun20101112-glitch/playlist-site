@@ -239,10 +239,13 @@
 
   const getTextBeforeStreaming = getText;
   let publicDataPromise = null;
+  window.DSL_INVALIDATE_PUBLIC_DATA = function () {
+    publicDataPromise = null;
+  };
   getText = async function (url) {
     if (!/docs\.google\.com\/spreadsheets/.test(String(url || ''))) return getTextBeforeStreaming(url);
     if (!publicDataPromise) {
-      publicDataPromise = fetch(GAS_URL + '?action=getData', { method: 'GET', mode: 'cors' }).then(response => {
+      publicDataPromise = fetch(GAS_URL + '?action=getData&_=' + Date.now(), { method: 'GET', mode: 'cors', cache: 'no-store' }).then(response => {
         if (!response.ok) throw new Error('公開データを取得できませんでした。');
         return response.json();
       }).then(payload => {

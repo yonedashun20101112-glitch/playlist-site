@@ -1,0 +1,180 @@
+(() => {
+  'use strict';
+
+  const REFRESH_INTERVAL = 5 * 60 * 1000;
+  const REFRESH_THROTTLE = 30 * 1000;
+  const ADMIN_SESSION_KEY = 'dslAdminDeviceSessionV1';
+  let refreshPromise = null;
+  let lastFetchAt = 0;
+
+  function setSyncStatus(text, updatedAt) {
+    const element = document.getElementById('sync');
+    if (!element) return;
+    element.textContent = text;
+    element.title = updatedAt
+      ? '最終データ更新: ' + updatedAt.toLocaleString('ja-JP')
+      : '最新データを取得';
+  }
+
+  init = async function refreshPublicData(options = {}) {
+    const force = !!options.force;
+    const initial = !tracks.length;
+    if (refreshPromise) return refreshPromise;
+    if (!force && lastFetchAt && Date.now() - lastFetchAt < REFRESH_THROTTLE) return true;
+
+    refreshPromise = (async () => {
+      if (initial) showLoad(true, 'データ読み込み中...');
+      setSyncStatus('更新中');
+      try {
+        if (typeof window.DSL_INVALIDATE_PUBLIC_DATA === 'function') {
+          window.DSL_INVALIDATE_PUBLIC_DATA();
+        }
+        const [data2025, data2026] = await Promise.all([
+          getText(URLS.y2025),
+          getText(URLS.y2026)
+        ]);
+        buildTracks(data2025, data2026);
+        localStorage.setItem('tracks', JSON.stringify(tracks));
+        lastFetchAt = Date.now();
+        window.DSL_LAST_DATA_UPDATE_AT = lastFetchAt;
+        const updatedAt = new Date(lastFetchAt);
+        setSyncStatus(
+          '更新 ' + updatedAt.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
+          updatedAt
+        );
+        renderAll();
+        if (isSceneActive('calendar')) updateOsakaWeather();
+        return true;
+      } catch (error) {
+        console.error(error);
+        if (initial) {
+          try {
+            tracks = JSON.parse(localStorage.getItem('tracks') || '[]');
+          } catch (storageError) {
+            tracks = [];
+          }
+          rebuildMasters();
+          renderAll();
+        }
+        setSyncStatus(initial && tracks.length ? '保存データ' : '更新失敗');
+        return false;
+      } finally {
+        if (initial) showLoad(false);
+        refreshPromise = null;
+      }
+    })();
+    return refreshPromise;
+  };
+
+  function openDeviceSettings(authenticated) {
+    const updated = window.DSL_LAST_DATA_UPDATE_AT
+      ? new Date(window.DSL_LAST_DATA_UPDATE_AT).toLocaleString('ja-JP')
+      : '未取得';
+    const content = document.getElementById('modalContent');
+    content.innerHTML =
+      '<div class="pr-10"><p class="text-[10px] text-emerald-300 font-black">端末設定</p>' +
+      '<h3 class="text-xl font-black mt-1">DailySoundLog</h3></div>' +
+      '<div class="device-settings-panel">' +
+      '<div class="device-setting-row"><span>DataBank最終更新</span><b>' + esc(updated) + '</b></div>' +
+      '<div class="device-setting-row"><span>管理端末</span><b>' + (authenticated ? '認証済み' : '未認証') + '</b></div>' +
+      '<button id="deviceRefreshButton" class="btn w-full py-3 rounded-lg border border-zinc-800 bg-zinc-900 text-xs font-black"><i class="fa-solid fa-rotate mr-1"></i>最新データを取得</button>' +
+      '<a class="device-admin-action" href="admin.html"><i class="fa-solid fa-shield-halved"></i>' +
+      (authenticated ? '管理画面を開く' : 'この端末を管理者認証') + '</a></div>';
+    document.getElementById('modal').classList.remove('opacity-0', 'pointer-events-none');
+    document.getElementById('deviceRefreshButton').onclick = () => init({ force: true, reason: 'manual' });
+  }
+
+  function ensureAdminSettingsButton() {
+    let button = document.getElementById('adminSettingsButton');
+    if (button) return button;
+    const header = document.querySelector('.site-header');
+    const navigation = header && header.querySelector('nav');
+    if (!header || !navigation) return null;
+    button = document.createElement('button');
+    button.id = 'adminSettingsButton';
+    button.type = 'button';
+    button.className = 'btn public-admin-settings hidden';
+    button.setAttribute('aria-label', '端末設定');
+    button.title = '端末設定';
+    button.innerHTML = '<i class="fa-solid fa-gear"></i>';
+    header.insertBefore(button, navigation);
+    return button;
+  }
+
+  async function verifyAdminSession() {
+    const token = localStorage.getItem(ADMIN_SESSION_KEY);
+    const button = ensureAdminSettingsButton();
+    if (!token || !button) {
+      if (button) button.classList.add('hidden');
+      return false;
+    }
+    try {
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        mode: 'cors',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'adminStatus', adminSession: token })
+      });
+      const result = await response.json();
+      if (result.status !== 'success' || !result.authenticated) throw new Error('未認証');
+      button.classList.remove('hidden');
+      button.onclick = () => openDeviceSettings(true);
+      return true;
+    } catch (error) {
+      button.classList.add('hidden');
+      return false;
+    }
+  }
+
+  function installControls() {
+    const sync = document.getElementById('sync');
+    if (sync) {
+      sync.setAttribute('role', 'button');
+      sync.setAttribute('tabindex', '0');
+      sync.classList.add('cursor-pointer');
+      sync.onclick = event => {
+        event.stopPropagation();
+        init({ force: true, reason: 'manual' });
+      };
+      sync.onkeydown = event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        init({ force: true, reason: 'manual' });
+      };
+    }
+
+    const brand = document.querySelector('.brand-btn');
+    if (brand) {
+      let holdTimer = 0;
+      const start = () => {
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(
+          () => openDeviceSettings(!!localStorage.getItem(ADMIN_SESSION_KEY)),
+          1200
+        );
+      };
+      const cancel = () => clearTimeout(holdTimer);
+      brand.addEventListener('pointerdown', start);
+      brand.addEventListener('pointerup', cancel);
+      brand.addEventListener('pointercancel', cancel);
+      brand.addEventListener('pointerleave', cancel);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      init({ reason: 'resume' });
+      verifyAdminSession();
+    });
+    window.addEventListener('online', () => init({ force: true, reason: 'online' }));
+    setInterval(() => {
+      if (!document.hidden) init({ reason: 'interval' });
+    }, REFRESH_INTERVAL);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    installControls();
+    verifyAdminSession();
+  });
+})();

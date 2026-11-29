@@ -3,7 +3,7 @@
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9QHzBHtKUd23WjZ6Cnsh-NqLONHeqP5s_OsqcNaQ-uB/exec';
   const KEYS = { session:'dslAdminDeviceSessionV1', sessionInfo:'dslAdminDeviceInfoV1', spotify:'dslAdminSpotifyV1', clientId:'dslAdminSpotifyClientId', migration:'dslAdminMigrationV1', errors:'dslAdminErrorsV1', handoff:'dslAdminSpotifyHandoff' };
   const $ = id => document.getElementById(id);
-  const state = { tracks:[], sessions:[], currentSessionId:'', view:'dashboard', songFilter:'active', search:'', loadedAt:'', migrationRunning:false, migrationStop:false };
+  const state = { tracks:[], sessions:[], currentSessionId:'', view:'dashboard', songFilter:'active', search:'', loadedAt:'', migrationRunning:false, migrationStop:false, refreshPromise:null, lastRefreshAt:0 };
   const titles = { dashboard:['OVERVIEW','ダッシュボード'], songs:['LIBRARY','楽曲管理'], playlists:['SPOTIFY','プレイリスト管理'], data:['DATABANK','データ管理'], settings:['SYSTEM','システム設定'] };
   const read = (key,fallback=null) => { try { const v=JSON.parse(localStorage.getItem(key)); return v===null?fallback:v } catch(e){ return fallback } };
   const write = (key,value) => localStorage.setItem(key,JSON.stringify(value));
@@ -35,24 +35,32 @@
   function defaultDeviceLabel(){ return (navigator.platform||'端末')+(isStandalone()?' ホーム画面':' ブラウザ') }
   async function authenticate(event){
     event.preventDefault(); const button=event.submitter; button.disabled=true;
-    try { const result=await api('createAdminSession',{adminToken:$('masterToken').value.trim(),deviceLabel:$('deviceLabel').value.trim()},false); localStorage.setItem(KEYS.session,result.adminSession); write(KEYS.sessionInfo,result.session); hideAuthGate(); await refreshAll(); toast('この端末を認証しました。'); }
+    try { const result=await api('createAdminSession',{adminToken:$('masterToken').value.trim(),deviceLabel:$('deviceLabel').value.trim()},false); localStorage.setItem(KEYS.session,result.adminSession); write(KEYS.sessionInfo,result.session); hideAuthGate(); await refreshAll({force:true}); toast('この端末を認証しました。'); }
     catch(error){ $('authError').textContent=error.message; logError(error,'端末認証') }
     finally{ button.disabled=false }
   }
 
-  async function refreshAll(){
+  async function refreshAll(options={}){
+    if(state.refreshPromise)return state.refreshPromise;
+    if(!options.force&&state.lastRefreshAt&&Date.now()-state.lastRefreshAt<30000)return true;
+    state.refreshPromise=(async()=>{
     setLoading(true);
     try {
       const [status,data]=await Promise.all([api('adminStatus'),api('getAdminData')]);
       state.sessions=status.sessions||[]; state.currentSessionId=status.currentSessionId||''; state.loadedAt=data.fetchedAt||status.checkedAt;
+      state.lastRefreshAt=Date.now();
       state.tracks=[...parseRows(data.tracks2025,'2025'),...parseRows(data.tracks2026,'2026')];
       updateDashboard(status); renderSongs(); renderPlaylists(); renderData(); renderSettings(); claimSpotifyHandoff();
       $('headerConnection').className='connection-pill online'; $('headerConnection').innerHTML='<i class="fa-solid fa-circle"></i>接続済み';
+      return true;
     } catch(error) {
       $('headerConnection').className='connection-pill'; $('headerConnection').innerHTML='<i class="fa-solid fa-circle"></i>未接続';
       if(/管理端末|管理者認証/.test(error.message)){ localStorage.removeItem(KEYS.session); showAuthGate(error.message) }
       logError(error,'データ更新'); toast(error.message,'error');
-    } finally { setLoading(false) }
+      return false;
+    } finally { setLoading(false);state.refreshPromise=null }
+    })();
+    return state.refreshPromise;
   }
   function parseRows(rows,year){
     return (rows||[]).map((r,index)=>({year,row:index+1,title:String(r[0]||'').trim(),artist:String(r[1]||'').trim(),reg:String(r[6]||'').trim(),end:String(r[7]||'').trim(),days:Number(r[8])||0,note:String(r[10]||''),img:String(r[11]||''),link:String(r[12]||''),dslTrackId:String(r[13]||''),spotifyTrackId:String(r[14]||''),spotifyUrl:String(r[15]||''),appleMusicId:String(r[16]||''),appleMusicUrl:String(r[17]||''),isrc:String(r[18]||''),album:String(r[19]||''),durationMs:Number(r[20])||0})).filter(r=>r.row>=4&&r.title&&r.artist&&!r.title.startsWith('※'));
@@ -82,8 +90,8 @@
     $('songForm').onsubmit=e=>saveSong(e,song); showModal();
   }
   async function lookupSpotifyUrl(url){ const id=spotifyId(url); if(!id)return; const box=$('spotifyLookupStatus'); box.className='diagnostic-message neutral';box.textContent='Spotifyから取得中...'; try{const item=await spotifyApi('/tracks/'+id); $('formTitle').value=item.name||'';$('formArtist').value=(item.artists||[]).map(a=>a.name).join(', ');$('formImg').value=item.album&&item.album.images&&item.album.images[0]?item.album.images[0].url:'';$('formAlbum').value=item.album&&item.album.name||'';$('formDuration').value=item.duration_ms||'';$('formSpotifyId').value=item.id||id;$('formIsrc').value=item.external_ids&&item.external_ids.isrc||'';box.className='diagnostic-message success';box.textContent='自動入力しました。登録前に修正できます。'}catch(error){box.className='diagnostic-message error';box.textContent=error.message;logError(error,'Spotify楽曲取得')} }
-  async function saveSong(event,song){ event.preventDefault(); const button=event.submitter;button.disabled=true;const fields={title:$('formTitle').value.trim(),artist:$('formArtist').value.trim(),img:$('formImg').value.trim(),link:$('formSpotifyUrl').value.trim(),spotifyUrl:$('formSpotifyUrl').value.trim(),spotifyTrackId:$('formSpotifyId').value.trim(),album:$('formAlbum').value.trim(),durationMs:$('formDuration').value.trim(),isrc:$('formIsrc').value.trim()};try{if(song){await api('updateSong',{year:song.year,row:song.row,expectedTitle:song.title,expectedArtist:song.artist,fields});toast('楽曲情報を更新しました。')}else{await api('addSong',{year:$('formYear').value,...fields});toast('楽曲を登録しました。')}closeModal();await refreshAll()}catch(error){toast(error.message,'error');logError(error,'楽曲保存')}finally{button.disabled=false} }
-  async function endSong(song){if(!confirm('「'+song.title+'」を本日で登録終了にしますか？'))return;try{await api('endTracks',{rows:[{year:song.year,row:song.row}]});toast('登録終了を記録しました。');await refreshAll()}catch(error){toast(error.message,'error');logError(error,'登録終了')} }
+  async function saveSong(event,song){ event.preventDefault(); const button=event.submitter;button.disabled=true;const fields={title:$('formTitle').value.trim(),artist:$('formArtist').value.trim(),img:$('formImg').value.trim(),link:$('formSpotifyUrl').value.trim(),spotifyUrl:$('formSpotifyUrl').value.trim(),spotifyTrackId:$('formSpotifyId').value.trim(),album:$('formAlbum').value.trim(),durationMs:$('formDuration').value.trim(),isrc:$('formIsrc').value.trim()};try{if(song){const expectedFields={img:song.img,link:song.link,spotifyTrackId:song.spotifyTrackId,spotifyUrl:song.spotifyUrl,isrc:song.isrc,album:song.album,durationMs:String(song.durationMs||'')};await api('updateSong',{year:song.year,row:song.row,expectedTitle:song.title,expectedArtist:song.artist,expectedFields,fields});toast('楽曲情報を更新しました。')}else{await api('addSong',{year:$('formYear').value,...fields});toast('楽曲を登録しました。')}closeModal();await refreshAll({force:true})}catch(error){toast(error.message,'error');logError(error,'楽曲保存')}finally{button.disabled=false} }
+  async function endSong(song){if(!confirm('「'+song.title+'」を本日で登録終了にしますか？'))return;try{await api('endTracks',{rows:[{year:song.year,row:song.row,title:song.title,artist:song.artist}]});toast('登録終了を記録しました。');await refreshAll({force:true})}catch(error){toast(error.message,'error');logError(error,'登録終了')} }
 
   function renderPlaylists(){ const active=activeTracks();let total=0;const selected=[];for(const t of active){const d=t.durationMs||0;if(d&&total+d>75*60*1000)continue;selected.push(t);total+=d} $('seventyFiveDuration').textContent=durationText(total)+' / 75:00';$('seventyFiveList').innerHTML=selected.map(t=>'<div class="compact-row"><b>'+esc(t.title)+'</b><span>'+durationText(t.durationMs)+'</span></div>').join('')||'<div class="empty-state">登録中の曲がありません。</div>';$('create75Playlist').dataset.refs=selected.map(t=>t.year+'|'+t.row).join(','); updateDatePlaylist() }
   function tracksOnDate(value){if(!value)return[];const d=new Date(value+'T12:00:00');return state.tracks.filter(t=>{const s=parseMmdd(t.year,t.reg);const e=t.end&&t.end!=='0'?parseMmdd(t.year,t.end):new Date();return s&&s<=d&&d<=e})}
@@ -115,7 +123,7 @@
   async function checkSpotify(){const box=$('spotifyDiagnostic');box.className='diagnostic-message neutral';box.textContent='Spotify接続を確認しています...';try{const me=await spotifyApi('/me');box.className='diagnostic-message success';box.textContent='接続正常'+(me.display_name?' / '+me.display_name:'');}catch(error){box.className='diagnostic-message error';box.textContent=error.message;logError(error,'Spotify診断')}}
 
   function renderSettings(){const connected=!!(spotifyToken()||spotifyConfig().refreshToken);$('spotifyClientId').value=localStorage.getItem(KEYS.clientId)||'';$('spotifyRedirectUri').textContent=spotifyRedirectUri();$('spotifySettingsStatus').textContent=connected?'接続済み':'未接続';$('spotifyStatus').textContent=connected?'接続済み':'未接続';$('sessionCount').textContent=state.sessions.filter(s=>!s.revoked).length+'台';$('sessionList').innerHTML=state.sessions.filter(s=>!s.revoked).map(s=>'<div class="session-item"><div><b>'+esc(s.label)+(s.id===state.currentSessionId?'（この端末）':'')+'</b><span>登録 '+dateText(s.createdAt)+' / 最終確認 '+dateText(s.lastSeen)+'</span></div><button data-revoke="'+esc(s.id)+'">失効</button></div>').join('')||'<div class="empty-state">認証済み端末なし</div>';$('standaloneStatus').textContent=isStandalone()?'Standalone':'ブラウザ';$('appDiagnostics').innerHTML=[['ok','Manifest','scope内で動作'],[navigator.serviceWorker?'ok':'warn','Service Worker',navigator.serviceWorker?'利用可能':'非対応'],[isStandalone()?'ok':'warn','表示モード',isStandalone()?'ホーム画面アプリ':'通常ブラウザ']].map(x=>'<div class="diagnostic-item '+x[0]+'"><i class="fa-solid fa-'+(x[0]==='ok'?'circle-check':'triangle-exclamation')+'"></i><span><b>'+x[1]+'</b><br>'+x[2]+'</span></div>').join('');renderErrors()}
-  async function revokeSession(id){if(!confirm('この端末の管理認証を無効にしますか？'))return;try{await api('revokeAdminSession',{sessionId:id});if(id===state.currentSessionId){localStorage.removeItem(KEYS.session);showAuthGate('この端末をログアウトしました。')}else await refreshAll()}catch(error){toast(error.message,'error')}}
+  async function revokeSession(id){if(!confirm('この端末の管理認証を無効にしますか？'))return;try{await api('revokeAdminSession',{sessionId:id});if(id===state.currentSessionId){localStorage.removeItem(KEYS.session);showAuthGate('この端末をログアウトしました。')}else await refreshAll({force:true})}catch(error){toast(error.message,'error')}}
   async function logoutAll(){if(!confirm('すべての端末をログアウトしますか？'))return;try{await api('revokeAllAdminSessions');localStorage.removeItem(KEYS.session);showAuthGate('すべての端末をログアウトしました。')}catch(error){toast(error.message,'error')}}
   function renderErrors(){const list=read(KEYS.errors,[]);$('errorLog').innerHTML=list.map(e=>'<div class="error-item">'+esc(e.context?e.context+'：':'')+esc(e.message)+'<time>'+dateText(e.at)+'</time></div>').join('')||'<div class="empty-state">記録されたエラーはありません。</div>'}
   async function clearAppCache(){if('serviceWorker'in navigator){const regs=await navigator.serviceWorker.getRegistrations();for(const reg of regs)await reg.update()}if('caches'in window){for(const key of await caches.keys())await caches.delete(key)}toast('キャッシュを更新しました。');setTimeout(()=>location.reload(),500)}
@@ -124,7 +132,7 @@
   function bind(){
     document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view));document.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>switchView(b.dataset.jump));
     document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>({ 'new-song':()=>{switchView('songs');openNewSong()},'active-songs':()=>switchView('songs'),'date-playlist':()=>switchView('playlists'),'migration':()=>switchView('data')}[b.dataset.action]||(()=>{}))());
-    $('authForm').onsubmit=authenticate;$('refreshButton').onclick=refreshAll;$('newSongButton').onclick=openNewSong;$('songSearch').oninput=e=>{state.search=e.target.value;renderSongs()};$('songSearchClear').onclick=()=>{$('songSearch').value='';state.search='';renderSongs()};
+    $('authForm').onsubmit=authenticate;$('refreshButton').onclick=()=>refreshAll({force:true});$('newSongButton').onclick=openNewSong;$('songSearch').oninput=e=>{state.search=e.target.value;renderSongs()};$('songSearchClear').onclick=()=>{$('songSearch').value='';state.search='';renderSongs()};
     $('songFilter').onclick=e=>{const b=e.target.closest('[data-filter]');if(!b)return;state.songFilter=b.dataset.filter;[...$('songFilter').children].forEach(x=>x.classList.toggle('active',x===b));renderSongs()};
     $('songList').onclick=e=>{const edit=e.target.closest('[data-edit]'),end=e.target.closest('[data-end]');if(edit)openSongForm(songByRef(edit.dataset.edit));if(end)endSong(songByRef(end.dataset.end))};
     $('playlistDate').onchange=updateDatePlaylist;$('create75Playlist').onclick=e=>createPlaylistFromRefs(e.currentTarget.dataset.refs,'DailySoundLog 75 MINUTES');$('createDatePlaylist').onclick=e=>{const [year,month,day]=$('playlistDate').value.split('-');createPlaylistFromRefs(e.currentTarget.dataset.refs,year+'年'+month+'月'+day+'日の記録')};
@@ -132,8 +140,8 @@
     $('migrationList').onchange=e=>{const s=e.target.closest('[data-migration-select]');if(!s||s.value==='')return;const m=migrationStore(),r=m.results.find(x=>x.key===s.dataset.migrationSelect);if(r){r.selected=r.candidates[Number(s.value)];r.status='confirmed';r.reason='管理者が手動確定';saveMigration(m)}};
     $('spotifySave').onclick=()=>{localStorage.setItem(KEYS.clientId,$('spotifyClientId').value.trim());toast('Client IDを保存しました。')};$('spotifyConnect').onclick=connectSpotify;$('spotifyCheck').onclick=checkSpotify;
     $('sessionList').onclick=e=>{const b=e.target.closest('[data-revoke]');if(b)revokeSession(b.dataset.revoke)};$('logoutCurrent').onclick=()=>revokeSession(state.currentSessionId);$('logoutAll').onclick=logoutAll;$('clearCache').onclick=clearAppCache;$('clearErrors').onclick=()=>{localStorage.removeItem(KEYS.errors);renderErrors()};
-    $('modalClose').onclick=closeModal;$('modal').onclick=e=>{if(e.target===$('modal'))closeModal()};window.addEventListener('pageshow',pollSpotifyHandoff);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollSpotifyHandoff()});window.addEventListener('error',e=>logError(e.error||e.message,'画面'));
+    $('modalClose').onclick=closeModal;$('modal').onclick=e=>{if(e.target===$('modal'))closeModal()};window.addEventListener('pageshow',()=>{pollSpotifyHandoff();refreshAll()});document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollSpotifyHandoff();refreshAll()}});window.addEventListener('online',()=>refreshAll({force:true}));window.addEventListener('error',e=>logError(e.error||e.message,'画面'));
   }
-  async function init(){bind();$('playlistDate').value=new Date().toISOString().slice(0,10);if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(e=>logError(e,'Service Worker'));if(!localStorage.getItem(KEYS.session)){showAuthGate();renderSettings();return}await refreshAll();pollSpotifyHandoff()}
+  async function init(){bind();$('playlistDate').value=new Date().toISOString().slice(0,10);if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(e=>logError(e,'Service Worker'));setInterval(()=>{if(!document.hidden&&localStorage.getItem(KEYS.session))refreshAll()},120000);if(!localStorage.getItem(KEYS.session)){showAuthGate();renderSettings();return}await refreshAll({force:true});pollSpotifyHandoff()}
   init();
 })();
