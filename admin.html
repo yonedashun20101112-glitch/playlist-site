@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="admin.css?v=20261130">
+  <link rel="stylesheet" href="admin-awards.css?v=20261201-awards">
 </head>
 <body>
   <aside class="admin-sidebar" aria-label="管理ナビゲーション">
@@ -27,6 +28,7 @@
       <button class="nav-item" data-view="songs"><i class="fa-solid fa-music"></i><span>楽曲管理</span></button>
       <button class="nav-item" data-view="playlists"><i class="fa-brands fa-spotify"></i><span>プレイリスト</span></button>
       <button class="nav-item" data-view="data"><i class="fa-solid fa-database"></i><span>データ管理</span></button>
+      <button class="nav-item" data-view="awards"><i class="fa-solid fa-trophy"></i><span>DSL AWARDS</span></button>
       <button class="nav-item" data-view="settings"><i class="fa-solid fa-gear"></i><span>システム設定</span></button>
     </nav>
     <a class="public-link" href="./"><i class="fa-solid fa-arrow-up-right-from-square"></i><span>公開画面へ戻る</span></a>
@@ -118,6 +120,48 @@
       </div>
     </section>
 
+    <section class="admin-view" id="view-awards">
+      <div class="awards-admin-toolbar">
+        <div><small>ANNUAL CEREMONY</small><h2>DSL AWARDS 管理</h2><p>客観集計を確認し、主観賞と発表内容を年度ごとに固定します。</p></div>
+        <label class="field"><span>表彰年度</span><select id="awardsAdminYear"><option value="2026">2026</option><option value="2025">2025</option></select></label>
+      </div>
+      <div id="awardsAdminStatus" class="diagnostic-message neutral">DataBankと表彰データを読み込んでいます。</div>
+      <div class="awards-admin-grid">
+        <section class="panel">
+          <div class="panel-head"><div><small>OBJECTIVE AWARDS</small><h2>客観賞の集計</h2></div><span id="awardsCalculatedAt">--</span></div>
+          <div id="awardsObjectiveList" class="awards-objective-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><small>CANDIDATES</small><h2>審査候補</h2></div><span>自動順位は参考値</span></div>
+          <div id="awardsCandidateList" class="awards-candidate-list"></div>
+        </section>
+      </div>
+      <section class="panel awards-editor-panel">
+        <div class="panel-head"><div><small>EDITORIAL AWARDS</small><h2>管理者選定・発表設定</h2></div><span id="awardsRevision">下書き</span></div>
+        <div class="awards-publish-grid">
+          <label class="field"><span>発表予定日時</span><input id="awardsAnnouncementAt" type="datetime-local"></label>
+          <label class="field"><span>公開メモ</span><input id="awardsPublicNote" placeholder="年度全体に添える短い文言"></label>
+        </div>
+        <div id="awardsSubjectiveEditors" class="awards-subjective-editors"></div>
+        <div class="panel-actions awards-publish-actions">
+          <button id="awardsSaveDraft" class="secondary-button"><i class="fa-solid fa-floppy-disk"></i>下書き保存</button>
+          <button id="awardsPublish" class="primary-button"><i class="fa-solid fa-bullhorn"></i>発表・公開</button>
+          <button id="awardsCorrect" class="secondary-button"><i class="fa-solid fa-pen-to-square"></i>公開内容を訂正</button>
+          <button id="awardsFinalize" class="secondary-button"><i class="fa-solid fa-lock"></i>12月31日確定値を保存</button>
+        </div>
+        <div class="diagnostic-message neutral awards-freeze-note">発表すると、その時点の集計値を固定します。以後のDataBank更新で受賞結果は自動変更されません。12月31日確定値は別スナップショットとして保存されます。</div>
+      </section>
+      <section class="panel awards-term-editor-panel">
+        <div class="panel-head"><div><small>ANNUAL TOP ARTIST</small><h2>年間TOPアーティスト任期</h2></div><span>2027年度から継続規定</span></div>
+        <div class="awards-term-toolbar"><label class="field"><span>任期年度</span><select id="awardsTermYear"><option value="2027">2027</option><option value="2026">2026</option><option value="2025">2025</option></select></label><button id="awardsLoadTerm" class="secondary-button"><i class="fa-solid fa-rotate"></i>表示</button></div>
+        <label class="field"><span>受賞アーティスト（複数は改行区切り）</span><textarea id="awardsTermArtists"></textarea></label>
+        <div id="awardsTermReasons" class="awards-term-reasons"></div>
+        <label class="field"><span>制度メモ</span><textarea id="awardsTermNote"></textarea></label>
+        <div id="awardsCompliance" class="diagnostic-message neutral"></div>
+        <button id="awardsSaveTerm" class="secondary-button"><i class="fa-solid fa-floppy-disk"></i>任期情報・選出理由を保存</button>
+      </section>
+    </section>
+
     <section class="admin-view" id="view-settings">
       <div class="settings-grid">
         <section class="panel">
@@ -150,6 +194,7 @@
     <button data-view="songs"><i class="fa-solid fa-music"></i><span>楽曲</span></button>
     <button data-view="playlists"><i class="fa-brands fa-spotify"></i><span>リスト</span></button>
     <button data-view="data"><i class="fa-solid fa-database"></i><span>データ</span></button>
+    <button data-view="awards"><i class="fa-solid fa-trophy"></i><span>表彰</span></button>
     <button data-view="settings"><i class="fa-solid fa-gear"></i><span>設定</span></button>
   </nav>
 
@@ -167,8 +212,10 @@
 
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-box"><button id="modalClose" class="icon-button modal-close" aria-label="閉じる"><i class="fa-solid fa-xmark"></i></button><div id="modalContent"></div></div></div>
   <div id="toast" class="toast" role="status"></div>
+  <script src="awards-engine.js?v=20261201-awards"></script>
   <script src="migration-matcher.js?v=20261130"></script>
   <script src="spotify-playlists.js?v=20261130-playlist-api"></script>
-  <script src="admin.js?v=20261130-playlist-api"></script>
+  <script src="admin.js?v=20261201-awards"></script>
+  <script src="admin-awards.js?v=20261201-awards"></script>
 </body>
 </html>

@@ -1,0 +1,432 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.DSL_AWARDS_ENGINE = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const RULE_START_YEAR = 2027;
+  const AWARD_DEFINITIONS = [
+    { id: 'top_artist', label: 'TOPアーティスト賞', shortLabel: '最高賞', type: 'subjective', icon: 'fa-crown', criteria: '登録日数・登録曲数・過年度実績・年間を通じた安定性・個人的評価を候補資料とし、管理者が最終決定します。受賞者は翌年度の年間TOPアーティストになります。' },
+    { id: 'longest_song', label: '最長登録楽曲賞', shortLabel: '楽曲在籍日数', type: 'objective', icon: 'fa-hourglass-half', criteria: '対象年に在籍した日数を同一曲ごとに合算し、最も長い曲を選出します。年をまたぐ登録は対象年内の日数だけを数えます。' },
+    { id: 'longest_artist', label: '最長登録アーティスト賞', shortLabel: 'アーティスト在籍日数', type: 'objective', icon: 'fa-user-clock', criteria: '対象年に在籍した全楽曲の日数をアーティストごとに合算し、最も長いアーティストを選出します。' },
+    { id: 'most_registered_song', label: '最多登録楽曲賞', shortLabel: '登録回数', type: 'objective', icon: 'fa-repeat', criteria: '対象年に新しく登録された回数を同一曲ごとに集計し、最も多く選び直された曲を選出します。' },
+    { id: 'rookie', label: '新人王', shortLabel: '初登場アーティスト', type: 'objective', icon: 'fa-seedling', criteria: 'DataBank上で対象年に初登場したアーティストのうち、その年の合計在籍日数が最も長いアーティストを選出します。' },
+    { id: 'comeback', label: 'カムバック賞', shortLabel: '再登録までの空白', type: 'objective', icon: 'fa-arrow-rotate-left', criteria: '過去に終了した曲が対象年に再登録された事例から、前回終了後の空白期間が最も長い曲を選出します。' },
+    { id: 'long_seller', label: 'ロングセラー賞', shortLabel: '1回の連続在籍', type: 'objective', icon: 'fa-road', criteria: '対象年内の1回の登録期間で、途切れずに在籍した日数が最も長い曲を選出します。複数回分は合算しません。' },
+    { id: 'song_of_year', label: '年間最優秀楽曲賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-star', criteria: '在籍日数、再登録、年間を象徴した度合い、個人的評価を踏まえて管理者が選定します。自動集計だけでは確定しません。' },
+    { id: 'distinguished', label: '特別功労賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-medal', criteria: '年間の運用や記憶に特別な貢献があった楽曲・アーティスト・出来事を管理者が理由とともに選定します。' },
+    { id: 'discovery', label: '最優秀発掘賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-gem', criteria: '対象年に初めて登録した曲を中心に、新しい発見として特に大きかった一曲を管理者が選定します。' }
+  ];
+
+  const DEFAULT_TOP_ARTIST_TERMS = {
+    '2025': {
+      year: 2025,
+      artists: ['YOASOBI', 'back number'],
+      retroactive: true,
+      ruleApplies: false,
+      sourceAwardYear: null,
+      note: '遡及選出。年間継続規定の適用外です。',
+      reasons: {}
+    },
+    '2026': {
+      year: 2026,
+      artists: ['Mr.Children'],
+      retroactive: false,
+      ruleApplies: false,
+      sourceAwardYear: null,
+      note: '2026年度の年間TOPアーティストです。2027年度から年間継続規定を適用します。',
+      reasons: {}
+    },
+    '2027': {
+      year: 2027,
+      artists: [],
+      retroactive: false,
+      ruleApplies: true,
+      sourceAwardYear: 2026,
+      note: 'DSL AWARDS 2026で選出予定です。',
+      reasons: {}
+    }
+  };
+
+  function normalize(value) {
+    return String(value || '').normalize('NFKC').trim().toLowerCase().replace(/[\s\u3000]/g, '');
+  }
+
+  function songKey(title, artist) {
+    if (title && typeof title === 'object') return songKey(title.title, title.artist);
+    return normalize(title) + '|||' + normalize(artist);
+  }
+
+  function parseDate(value, fallbackYear) {
+    if (value instanceof Date && Number.isFinite(value.getTime())) return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    const text = String(value || '').trim().replace(/-/g, '/');
+    if (!text || /^(?:active|0|--)$/i.test(text)) return null;
+    const parts = text.split('/').map(Number);
+    if (parts.length >= 3 && parts.every(Number.isFinite)) return new Date(parts[0], parts[1] - 1, parts[2]);
+    if (parts.length === 2 && Number.isFinite(Number(fallbackYear))) return new Date(Number(fallbackYear), parts[0] - 1, parts[1]);
+    return null;
+  }
+
+  function startDate(row) {
+    return parseDate(row && (row.regDate || row.reg || row.rawReg), row && row.year);
+  }
+
+  function endDate(row, now) {
+    const raw = row && (row.removedDate || row.end || row.rawRem);
+    return parseDate(raw, row && row.year) || new Date(now || new Date());
+  }
+
+  function dayNumber(date) {
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  }
+
+  function inclusiveDays(start, end) {
+    if (!start || !end || end < start) return 0;
+    return Math.max(0, Math.round(dayNumber(end) - dayNumber(start)) + 1);
+  }
+
+  function overlapForYear(row, year, now) {
+    const start = startDate(row);
+    const end = endDate(row, now);
+    const yearStart = new Date(Number(year), 0, 1);
+    const yearEnd = new Date(Number(year), 11, 31);
+    const cutoff = Number(year) === new Date(now || new Date()).getFullYear() && new Date(now || new Date()) < yearEnd
+      ? new Date(now || new Date())
+      : yearEnd;
+    if (!start || !end || start > cutoff || end < yearStart) return { days: 0, start: null, end: null };
+    const from = start > yearStart ? start : yearStart;
+    const to = end < cutoff ? end : cutoff;
+    return { days: inclusiveDays(from, to), start: from, end: to };
+  }
+
+  function setMonths(target, start, end) {
+    if (!start || !end) return;
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    const last = new Date(end.getFullYear(), end.getMonth(), 1);
+    while (cursor <= last) {
+      target.add(cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0'));
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+  }
+
+  function imageOf(row) {
+    const value = String((row && (row.img || row.image)) || '').trim();
+    return value === '0' ? '' : value;
+  }
+
+  function relatedSong(row, days) {
+    if (!row) return null;
+    return { title: row.title || '', artist: row.artist || '', img: imageOf(row), days: Number(days) || 0 };
+  }
+
+  function sortMetric(left, right) {
+    return right.value - left.value || right.secondary - left.secondary || String(left.recipient).localeCompare(String(right.recipient), 'ja');
+  }
+
+  function missingResult(id, message) {
+    const definition = AWARD_DEFINITIONS.find(item => item.id === id);
+    return {
+      id,
+      label: definition ? definition.label : id,
+      recipient: '該当なし',
+      recipientType: 'none',
+      metric: '--',
+      reason: message || '選出に必要なDataBank記録がありません。',
+      relatedSongs: [],
+      objective: true
+    };
+  }
+
+  function calculateAwards(rows, year, options) {
+    const tracks = Array.isArray(rows) ? rows.filter(row => row && row.title && row.artist) : [];
+    const targetYear = Number(year);
+    const now = options && options.now ? new Date(options.now) : new Date();
+    const songMap = new Map();
+    const artistMap = new Map();
+    const firstArtistYear = new Map();
+    const historyMap = new Map();
+
+    tracks.forEach(row => {
+      const start = startDate(row);
+      if (!start) return;
+      const key = songKey(row);
+      const artistKey = normalize(row.artist);
+      const firstYear = firstArtistYear.get(artistKey);
+      if (!firstYear || start.getFullYear() < firstYear) firstArtistYear.set(artistKey, start.getFullYear());
+      if (!historyMap.has(key)) historyMap.set(key, []);
+      historyMap.get(key).push(row);
+      const overlap = overlapForYear(row, targetYear, now);
+      if (!overlap.days) return;
+      const song = songMap.get(key) || {
+        title: row.title,
+        artist: row.artist,
+        img: imageOf(row),
+        days: 0,
+        registrations: 0,
+        longestRun: 0,
+        months: new Set(),
+        rows: []
+      };
+      song.days += overlap.days;
+      song.longestRun = Math.max(song.longestRun, overlap.days);
+      song.registrations += start.getFullYear() === targetYear ? 1 : 0;
+      if (!song.img) song.img = imageOf(row);
+      song.rows.push(row);
+      setMonths(song.months, overlap.start, overlap.end);
+      songMap.set(key, song);
+
+      const artist = artistMap.get(artistKey) || {
+        artist: row.artist,
+        days: 0,
+        registrations: 0,
+        songs: new Map(),
+        months: new Set(),
+        rows: []
+      };
+      artist.days += overlap.days;
+      artist.registrations += start.getFullYear() === targetYear ? 1 : 0;
+      artist.songs.set(key, song);
+      artist.rows.push(row);
+      setMonths(artist.months, overlap.start, overlap.end);
+      artistMap.set(artistKey, artist);
+    });
+
+    const songs = [...songMap.values()];
+    const artists = [...artistMap.values()];
+    const bySongDays = songs.map(song => ({ recipient: song.title, value: song.days, secondary: song.registrations, song })).sort(sortMetric);
+    const byArtistDays = artists.map(artist => ({ recipient: artist.artist, value: artist.days, secondary: artist.songs.size, artist })).sort(sortMetric);
+    const byRegistrations = songs.filter(song => song.registrations).map(song => ({ recipient: song.title, value: song.registrations, secondary: song.days, song })).sort(sortMetric);
+    const byRun = songs.map(song => ({ recipient: song.title, value: song.longestRun, secondary: song.days, song })).sort(sortMetric);
+    const rookieArtists = artists.filter(artist => firstArtistYear.get(normalize(artist.artist)) === targetYear).map(artist => ({ recipient: artist.artist, value: artist.days, secondary: artist.songs.size, artist })).sort(sortMetric);
+    const comebacks = [];
+
+    historyMap.forEach(history => {
+      const ordered = history.slice().sort((left, right) => (startDate(left) || 0) - (startDate(right) || 0));
+      for (let index = 1; index < ordered.length; index++) {
+        const currentStart = startDate(ordered[index]);
+        const previousEnd = endDate(ordered[index - 1], now);
+        if (!currentStart || !previousEnd || currentStart.getFullYear() !== targetYear || previousEnd >= currentStart) continue;
+        const gap = Math.max(0, inclusiveDays(previousEnd, currentStart) - 2);
+        if (!gap) continue;
+        comebacks.push({
+          recipient: ordered[index].title,
+          value: gap,
+          secondary: overlapForYear(ordered[index], targetYear, now).days,
+          song: {
+            title: ordered[index].title,
+            artist: ordered[index].artist,
+            img: imageOf(ordered[index]),
+            previousEnd,
+            returnedAt: currentStart
+          }
+        });
+      }
+    });
+    comebacks.sort(sortMetric);
+
+    const objectiveResults = {};
+    const longestSong = bySongDays[0];
+    objectiveResults.longest_song = longestSong ? {
+      id: 'longest_song', label: '最長登録楽曲賞', recipient: longestSong.song.title, recipientType: 'song', artist: longestSong.song.artist,
+      metric: longestSong.value + '日間', reason: targetYear + '年内の在籍を同一曲で合算し、最長の' + longestSong.value + '日間を記録しました。',
+      relatedSongs: [relatedSong(longestSong.song, longestSong.value)], objective: true
+    } : missingResult('longest_song');
+
+    const longestArtist = byArtistDays[0];
+    objectiveResults.longest_artist = longestArtist ? {
+      id: 'longest_artist', label: '最長登録アーティスト賞', recipient: longestArtist.artist.artist, recipientType: 'artist',
+      metric: longestArtist.value + '日間', reason: longestArtist.artist.songs.size + '曲の在籍を合算し、' + targetYear + '年内で最長の' + longestArtist.value + 'アーティスト日を記録しました。',
+      relatedSongs: [...longestArtist.artist.songs.values()].sort((a, b) => b.days - a.days).slice(0, 3).map(song => relatedSong(song, song.days)), objective: true
+    } : missingResult('longest_artist');
+
+    const mostRegistered = byRegistrations[0];
+    objectiveResults.most_registered_song = mostRegistered ? {
+      id: 'most_registered_song', label: '最多登録楽曲賞', recipient: mostRegistered.song.title, recipientType: 'song', artist: mostRegistered.song.artist,
+      metric: mostRegistered.value + '回', reason: targetYear + '年に' + mostRegistered.value + '回登録され、同一年で最も多く選び直されました。',
+      relatedSongs: [relatedSong(mostRegistered.song, mostRegistered.song.days)], objective: true
+    } : missingResult('most_registered_song', '対象年に登録された曲がありません。');
+
+    const rookie = rookieArtists[0];
+    objectiveResults.rookie = rookie ? {
+      id: 'rookie', label: '新人王', recipient: rookie.artist.artist, recipientType: 'artist',
+      metric: rookie.value + '日間', reason: 'DataBank上で' + targetYear + '年に初登場し、' + rookie.artist.songs.size + '曲・合計' + rookie.value + '日間で新人アーティスト首位となりました。',
+      relatedSongs: [...rookie.artist.songs.values()].sort((a, b) => b.days - a.days).slice(0, 3).map(song => relatedSong(song, song.days)), objective: true
+    } : missingResult('rookie', 'この年にDataBankへ初登場したアーティストがいません。');
+
+    const comeback = comebacks[0];
+    objectiveResults.comeback = comeback ? {
+      id: 'comeback', label: 'カムバック賞', recipient: comeback.song.title, recipientType: 'song', artist: comeback.song.artist,
+      metric: comeback.value + '日ぶり', reason: '前回終了から' + comeback.value + '日の空白を経て' + targetYear + '年に再登録され、最長の復帰間隔を記録しました。',
+      relatedSongs: [relatedSong(comeback.song, comeback.secondary)], objective: true
+    } : missingResult('comeback', '過去の終了後にこの年へ再登録された曲がありません。');
+
+    const longSeller = byRun[0];
+    objectiveResults.long_seller = longSeller ? {
+      id: 'long_seller', label: 'ロングセラー賞', recipient: longSeller.song.title, recipientType: 'song', artist: longSeller.song.artist,
+      metric: longSeller.value + '日間連続', reason: '1回の登録で' + targetYear + '年内に' + longSeller.value + '日間連続在籍し、最長の連続記録となりました。',
+      relatedSongs: [relatedSong(longSeller.song, longSeller.value)], objective: true
+    } : missingResult('long_seller');
+
+    const priorArtistDays = new Map();
+    tracks.forEach(row => {
+      const start = startDate(row);
+      if (!start || start.getFullYear() >= targetYear) return;
+      const key = normalize(row.artist);
+      priorArtistDays.set(key, (priorArtistDays.get(key) || 0) + Number(row.days || 0));
+    });
+    const topArtistCandidates = artists.map(artist => ({
+      recipient: artist.artist,
+      artist: artist.artist,
+      days: artist.days,
+      songs: artist.songs.size,
+      registrations: artist.registrations,
+      activeMonths: artist.months.size,
+      priorDays: priorArtistDays.get(normalize(artist.artist)) || 0,
+      score: artist.days + artist.songs.size * 12 + artist.months.size * 8 + Math.min(100, Math.round((priorArtistDays.get(normalize(artist.artist)) || 0) / 5)),
+      relatedSongs: [...artist.songs.values()].sort((a, b) => b.days - a.days).slice(0, 3).map(song => relatedSong(song, song.days))
+    })).sort((a, b) => b.score - a.score || b.days - a.days).slice(0, 10);
+
+    const songCandidates = bySongDays.slice(0, 10).map(item => ({
+      recipient: item.song.title,
+      title: item.song.title,
+      artist: item.song.artist,
+      days: item.song.days,
+      registrations: item.song.registrations,
+      img: item.song.img
+    }));
+    const discoveryCandidates = songs.filter(song => {
+      const history = historyMap.get(songKey(song.title, song.artist)) || [];
+      return Math.min(...history.map(row => (startDate(row) || now).getFullYear())) === targetYear;
+    }).sort((a, b) => b.days - a.days || b.registrations - a.registrations).slice(0, 10).map(song => ({
+      recipient: song.title, title: song.title, artist: song.artist, days: song.days, img: song.img
+    }));
+
+    return {
+      year: targetYear,
+      calculatedAt: now.toISOString(),
+      objectiveResults,
+      candidates: { topArtist: topArtistCandidates, songOfYear: songCandidates, discovery: discoveryCandidates },
+      stats: { tracks: songs.length, artists: artists.length, rows: tracks.filter(row => overlapForYear(row, targetYear, now).days).length }
+    };
+  }
+
+  function topArtistSelectionReason(rows, year, artistName, customReason) {
+    if (String(customReason || '').trim()) return String(customReason).trim();
+    const calculated = calculateAwards(rows, year);
+    const candidate = calculated.candidates.topArtist.find(item => normalize(item.artist) === normalize(artistName));
+    if (!candidate) {
+      return year + '年のDataBankでは、' + artistName + 'の数値根拠を確認できませんでした。選出自体は登録済みですが、事実に基づく理由は管理画面から補足してください。';
+    }
+    const related = candidate.relatedSongs.map(song => '「' + song.title + '」' + song.days + '日間').join('、');
+    const prior = candidate.priorDays
+      ? '過年度にも累計' + candidate.priorDays + '日分の登録実績があり、単年だけではない継続性も確認できます。'
+      : 'DataBank上で参照できる過年度実績はまだ少ないため、過去の実績については断定していません。';
+    return year + '年のDataBankでは' + candidate.songs + '曲が登場し、合計' + candidate.days + '日間、' + candidate.activeMonths + 'か月にわたって在籍しました。' +
+      (related ? '記録を支えた主な曲は' + related + 'です。' : '') + prior +
+      'これらは登録日数・登録曲数・年間の安定性を示す客観的な根拠です。個人的評価はDataBankから推測せず、最終選出は管理者判断として扱います。';
+  }
+
+  function mergeTopArtistTerms(saved) {
+    const merged = {};
+    Object.keys(DEFAULT_TOP_ARTIST_TERMS).forEach(year => {
+      const base = DEFAULT_TOP_ARTIST_TERMS[year];
+      const extra = saved && saved[year] ? saved[year] : {};
+      merged[year] = {
+        ...base,
+        ...extra,
+        artists: Array.isArray(extra.artists) ? extra.artists.filter(Boolean) : base.artists.slice(),
+        reasons: { ...(base.reasons || {}), ...(extra.reasons || {}) }
+      };
+    });
+    Object.keys(saved || {}).forEach(year => {
+      if (merged[year]) return;
+      const extra = saved[year] || {};
+      merged[year] = { year: Number(year), artists: [], reasons: {}, ruleApplies: Number(year) >= RULE_START_YEAR, ...extra };
+    });
+    return merged;
+  }
+
+  function topTermForYear(state, year) {
+    const terms = mergeTopArtistTerms(state && state.topArtistTerms);
+    return terms[String(year)] || { year: Number(year), artists: [], reasons: {}, ruleApplies: Number(year) >= RULE_START_YEAR };
+  }
+
+  function isActive(row) {
+    const raw = String(row && (row.removedDate || row.end || row.rawRem) || '').trim();
+    return !raw || /^(?:active|0|--)$/i.test(raw);
+  }
+
+  function endingTopArtistWarning(rows, targetRow, term) {
+    if (!term || !term.ruleApplies || !Array.isArray(term.artists) || !term.artists.length || !targetRow || !isActive(targetRow)) return '';
+    const targetArtist = normalize(targetRow.artist);
+    if (!term.artists.some(artist => normalize(artist) === targetArtist)) return '';
+    const remaining = (rows || []).filter(row => row !== targetRow && isActive(row) && term.artists.some(artist => normalize(artist) === normalize(row.artist)));
+    if (remaining.length) return '';
+    return term.year + '年度の年間TOPアーティスト規定では「' + term.artists.join(' / ') + '」の曲を常時1曲以上登録する必要があります。この曲を終了すると在籍曲が0曲になります。';
+  }
+
+  function ensureTopArtistInPlaylist(selectedRows, activeRows, term, options) {
+    const selected = Array.isArray(selectedRows) ? selectedRows.slice() : [];
+    if (!term || !term.ruleApplies || !term.artists || !term.artists.length) return selected;
+    const isTermArtist = row => term.artists.some(artist => normalize(artist) === normalize(row && row.artist));
+    if (selected.some(isTermArtist)) return selected;
+    const required = (activeRows || []).find(isTermArtist);
+    if (!required) return selected;
+    selected.unshift(required);
+    const unique = selected.filter((row, index, list) => list.indexOf(row) === index);
+    const limitMs = Number(options && options.limitMs) || 0;
+    const duration = options && typeof options.duration === 'function' ? options.duration : row => Number(row && row.durationMs) || 0;
+    if (limitMs) {
+      let total = unique.reduce((sum, row) => sum + duration(row), 0);
+      for (let index = unique.length - 1; index >= 0 && total > limitMs; index--) {
+        if (unique[index] === required || isTermArtist(unique[index])) continue;
+        total -= duration(unique[index]);
+        unique.splice(index, 1);
+      }
+    }
+    return unique;
+  }
+
+  function termCompliance(rows, year, state, now) {
+    const term = topTermForYear(state, year);
+    const cutoff = new Date(now || new Date());
+    const yearStart = new Date(Number(year), 0, 1);
+    const yearEnd = new Date(Number(year), 11, 31);
+    const to = cutoff < yearEnd ? cutoff : yearEnd;
+    const totalDays = to >= yearStart ? inclusiveDays(yearStart, to) : 0;
+    if (!term.ruleApplies || !term.artists.length) return { ...term, status: term.artists.length ? 'exempt' : 'pending', coveredDays: 0, totalDays, percentage: 0, currentActive: 0 };
+    const covered = new Set();
+    let currentActive = 0;
+    (rows || []).forEach(row => {
+      if (!term.artists.some(artist => normalize(artist) === normalize(row.artist))) return;
+      if (isActive(row)) currentActive++;
+      const overlap = overlapForYear(row, year, to);
+      if (!overlap.days) return;
+      for (let day = dayNumber(overlap.start); day <= dayNumber(overlap.end); day++) covered.add(day);
+    });
+    const coveredDays = covered.size;
+    return { ...term, status: coveredDays >= totalDays && currentActive ? 'compliant' : 'attention', coveredDays, totalDays, percentage: totalDays ? Math.round(coveredDays / totalDays * 100) : 0, currentActive };
+  }
+
+  return {
+    RULE_START_YEAR,
+    AWARD_DEFINITIONS,
+    DEFAULT_TOP_ARTIST_TERMS,
+    normalize,
+    songKey,
+    parseDate,
+    startDate,
+    endDate,
+    inclusiveDays,
+    overlapForYear,
+    calculateAwards,
+    topArtistSelectionReason,
+    mergeTopArtistTerms,
+    topTermForYear,
+    isActive,
+    endingTopArtistWarning,
+    ensureTopArtistInPlaylist,
+    termCompliance
+  };
+});

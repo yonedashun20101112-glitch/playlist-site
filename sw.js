@@ -1,11 +1,16 @@
-const CACHE_NAME = 'dsl-shell-20261130-chronical-playlists-v11';
+const CACHE_NAME = 'dsl-shell-20261201-awards-v12';
 const SHELL = [
   './',
   'index.html',
   'admin.html',
   'spotify-callback.html',
   'admin.css',
+  'admin-awards.css',
   'admin.js',
+  'admin-awards.js',
+  'awards-engine.js',
+  'awards-page.js',
+  'awards.css',
   'migration-matcher.js',
   'spotify-playlists.js',
   'streaming-services.css',

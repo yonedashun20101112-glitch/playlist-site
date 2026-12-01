@@ -719,14 +719,25 @@
     const year = $('inputYear').value;
     const selected = [...$('inputOut').selectedOptions].map(option => option.value).filter(Boolean);
     if (!selected.length) return alert('登録終了にする曲を選択してください。');
+    const selectedTracks = [];
     const rows = selected.map(value => {
       const parts = value.split('|||');
       const title = parts[0] || '';
       const artist = parts.slice(1).join('|||');
       const track = tracks.find(item => item.year === year && item.removedDate === 'Active' && songKey(item.title, item.artist) === songKey(title, artist));
+      if (track) selectedTracks.push(track);
       return track ? { year, row: track.sourceIndex, title: track.title, artist: track.artist } : null;
     }).filter(Boolean);
     if (!rows.length) return alert('対象曲の最新行を確認できませんでした。データを更新してください。');
+    const awards = window.DSL_AWARDS_ENGINE;
+    const term = awards && awards.topTermForYear(window.DSL_AWARDS_STATE || {}, new Date().getFullYear());
+    if (awards && term && term.ruleApplies && term.artists && term.artists.length) {
+      const selectedSet = new Set(selectedTracks);
+      const termArtist = item => term.artists.some(artist => awards.normalize(artist) === awards.normalize(item.artist));
+      const removesTermArtist = selectedTracks.some(termArtist);
+      const remains = tracks.some(item => item.removedDate === 'Active' && !selectedSet.has(item) && termArtist(item));
+      if (removesTermArtist && !remains && !confirm(term.year + '年度の年間TOPアーティスト規定では「' + term.artists.join(' / ') + '」の曲を常時1曲以上登録する必要があります。選択曲を終了すると在籍曲が0曲になります。\n\n規定を確認したうえで終了しますか？')) return;
+    }
     const button = $('inlineEndTracksButton');
     const original = button.textContent;
     button.disabled = true;
@@ -1134,7 +1145,7 @@
 
   function seventyFiveMinuteTracks() {
     const active = tracks.filter(song => song.removedDate === 'Active');
-    const selected = [];
+    let selected = [];
     let duration = 0;
     for (const song of active) {
       const master = masters.find(item => songKey(item.title, item.artist) === songKey(song.title, song.artist));
@@ -1142,6 +1153,17 @@
       if (milliseconds && duration + milliseconds > 75 * 60 * 1000) continue;
       selected.push(song);
       duration += milliseconds;
+    }
+    const awards = window.DSL_AWARDS_ENGINE;
+    if (awards) {
+      const term = awards.topTermForYear(window.DSL_AWARDS_STATE || {}, new Date().getFullYear());
+      selected = awards.ensureTopArtistInPlaylist(selected, active, term, {
+        limitMs: 75 * 60 * 1000,
+        duration: row => {
+          const master = masters.find(item => songKey(item.title, item.artist) === songKey(row.title, row.artist));
+          return Number((master && master.durationMs) || row.durationMs) || 0;
+        }
+      });
     }
     return selected;
   }
