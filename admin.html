@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="admin.css?v=20261130">
   <link rel="stylesheet" href="admin-awards.css?v=20261201-awards">
+  <link rel="stylesheet" href="admin-responsive.css?v=20261203-mobile">
 </head>
 <body>
   <aside class="admin-sidebar" aria-label="管理ナビゲーション">
@@ -212,10 +213,11 @@
 
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-box"><button id="modalClose" class="icon-button modal-close" aria-label="閉じる"><i class="fa-solid fa-xmark"></i></button><div id="modalContent"></div></div></div>
   <div id="toast" class="toast" role="status"></div>
-  <script src="awards-engine.js?v=20261201-awards"></script>
+  <script src="song-identity.js?v=20261203-identity"></script>
+  <script src="awards-engine.js?v=20261203-identity"></script>
   <script src="migration-matcher.js?v=20261130"></script>
   <script src="spotify-playlists.js?v=20261130-playlist-api"></script>
-  <script src="admin.js?v=20261201-awards"></script>
+  <script src="admin.js?v=20261203-identity"></script>
   <script src="admin-awards.js?v=20261201-awards"></script>
 </body>
 </html>

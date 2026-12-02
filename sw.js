@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261201-awards-v12';
+const CACHE_NAME = 'dsl-shell-20261203-identity-v13';
 const SHELL = [
   './',
   'index.html',
@@ -6,8 +6,10 @@ const SHELL = [
   'spotify-callback.html',
   'admin.css',
   'admin-awards.css',
+  'admin-responsive.css',
   'admin.js',
   'admin-awards.js',
+  'song-identity.js',
   'awards-engine.js',
   'awards-page.js',
   'awards.css',

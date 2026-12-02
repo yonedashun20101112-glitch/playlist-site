@@ -21,6 +21,14 @@ assert.equal(result.objectiveResults.rookie.recipient, 'Artist New');
 assert.equal(result.objectiveResults.comeback.recipient, 'Repeat Song');
 assert.equal(result.objectiveResults.long_seller.recipient, 'Legacy Song');
 
+const aliasResult = awards.calculateAwards([
+  { year: '2025', title: '群青謳歌', artist: 'Eve', regDate: '2025/11/08', removedDate: '2025/12/31', spotifyTrackId: '1eb9Vvbbk2OgI0CbyMmBkw' },
+  { year: '2026', title: '群青讃歌', artist: 'Eve', regDate: '2026/12/02', removedDate: 'Active', spotifyTrackId: '1eb9Vvbbk2OgI0CbyMmBkw' },
+  { year: '2025', title: '群青', artist: 'YOASOBI', regDate: '2025/12/23', removedDate: '2025/12/28', spotifyTrackId: '0T4AitQuq8IJhWBWuZwkFA' }
+], 2026, { now: '2026-12-03T12:00:00+09:00' });
+assert.equal(aliasResult.stats.tracks, 1);
+assert.equal(aliasResult.objectiveResults.longest_song.recipient, '群青讃歌');
+
 const reason = awards.topArtistSelectionReason(tracks, 2025, 'Artist Alpha');
 assert.ok(reason.includes('1曲'));
 assert.ok(reason.includes('181日間'));

@@ -1,8 +1,9 @@
 (function (root, factory) {
-  const api = factory();
+  const identity = root.DSL_SONG_IDENTITY || (typeof module === 'object' && module.exports ? require('./song-identity.js') : null);
+  const api = factory(identity);
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.DSL_AWARDS_ENGINE = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (identity) {
   'use strict';
 
   const RULE_START_YEAR = 2027;
@@ -54,7 +55,7 @@
   }
 
   function songKey(title, artist) {
-    if (title && typeof title === 'object') return songKey(title.title, title.artist);
+    if (title && typeof title === 'object') return identity ? identity.trackKey(title) : songKey(title.title, title.artist);
     return normalize(title) + '|||' + normalize(artist);
   }
 
@@ -161,13 +162,23 @@
       const song = songMap.get(key) || {
         title: row.title,
         artist: row.artist,
+        spotifyTrackId: row.spotifyTrackId || '',
+        spotifyUrl: row.spotifyUrl || '',
+        link: row.link || '',
         img: imageOf(row),
         days: 0,
         registrations: 0,
         longestRun: 0,
         months: new Set(),
-        rows: []
+        rows: [],
+        latestAt: 0
       };
+      if (start.getTime() >= song.latestAt) {
+        song.title = row.title;
+        song.artist = row.artist;
+        song.latestAt = start.getTime();
+        if (imageOf(row)) song.img = imageOf(row);
+      }
       song.days += overlap.days;
       song.longestRun = Math.max(song.longestRun, overlap.days);
       song.registrations += start.getFullYear() === targetYear ? 1 : 0;
@@ -296,7 +307,7 @@
       img: item.song.img
     }));
     const discoveryCandidates = songs.filter(song => {
-      const history = historyMap.get(songKey(song.title, song.artist)) || [];
+      const history = historyMap.get(songKey(song)) || [];
       return Math.min(...history.map(row => (startDate(row) || now).getFullYear())) === targetYear;
     }).sort((a, b) => b.days - a.days || b.registrations - a.registrations).slice(0, 10).map(song => ({
       recipient: song.title, title: song.title, artist: song.artist, days: song.days, img: song.img

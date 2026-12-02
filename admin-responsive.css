@@ -1,0 +1,117 @@
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.admin-main,
+.admin-view,
+.panel,
+.panel-head,
+.panel-head > div,
+.view-toolbar,
+.search-field,
+.modal-box,
+.auth-box {
+  min-width: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .admin-main {
+    width: 100%;
+    overflow-x: clip;
+  }
+
+  .admin-view,
+  .panel,
+  .modal-box,
+  .auth-box {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .admin-header > div:first-child {
+    min-width: 0;
+  }
+
+  .admin-header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .view-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    width: 100%;
+  }
+
+  .panel-head {
+    flex-wrap: wrap;
+  }
+
+  .panel-head > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .panel-actions,
+  .awards-publish-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .panel-actions > *,
+  .awards-publish-actions > * {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .awards-term-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+
+  .awards-term-toolbar .field {
+    width: auto;
+    min-width: 0;
+  }
+
+  .mobile-nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .mobile-nav button {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .mobile-nav button span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .migration-item,
+  .diagnostic-item,
+  .session-item,
+  .error-item,
+  .readonly-field code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .toast {
+    overflow-wrap: anywhere;
+  }
+}

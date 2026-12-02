@@ -197,25 +197,49 @@
   max-height: 116px;
 }
 
+.public-admin-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.public-admin-tools.hidden {
+  display: none;
+}
+
+.public-admin-link,
+.public-admin-settings {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(148, 163, 184, .22);
+  border-radius: 10px;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, .92);
+}
+
+.public-admin-link {
+  color: #86efac;
+  border-color: rgba(52, 211, 153, .3);
+}
+
 @media (max-width: 640px) {
   .site-header {
     position: sticky;
   }
 
-  .public-admin-settings:not(.hidden) {
+  .public-admin-tools:not(.hidden) {
     position: absolute;
     top: 11px;
     right: 12px;
     z-index: 3;
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    background: rgba(15, 23, 42, .94);
     box-shadow: 0 8px 20px rgba(2, 6, 23, .32);
   }
 
   .site-header .brand-btn {
-    padding-right: 48px;
+    padding-right: 92px;
   }
 
   #formBox {

@@ -35,8 +35,9 @@
 })();
 </script>
 <link rel="stylesheet" href="dsl-hero.css">
-<link rel="stylesheet" href="streaming-services.css?v=20261130-chronical-playlists">
+<link rel="stylesheet" href="streaming-services.css?v=20261203-identity">
 <link rel="stylesheet" href="awards.css?v=20261201-awards">
+<script src="song-identity.js?v=20261203-identity"></script>
 <meta name="theme-color" content="#182436">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DSL">
@@ -149,7 +150,7 @@ const GAS_URL='https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9
 const SHEET_ID='1xGzpQzVBjp40YdD1y5tkdy3AR6XwJNypWOUQkEgzRTw';
 const URLS={y2025:`https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=0`,y2026:`https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=79005521`};
 let tracks=[],masters=[],karaokeLogs=loadKaraokeLogs(),karaokeKanaFilter='all',yearFilter='all',monthFilter='all',sortMode='newest',timelineLimit=24,calendarDate=new Date(),calendarEvents=loadCalendarEvents(),dayNotes=loadDayNotes();
-const $=id=>document.getElementById(id);const esc=s=>String(s==null?'':s).replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));const norm=s=>String(s||'').trim().toLowerCase();const songKey=(t,a)=>norm(t)+'|||'+norm(a);
+const $=id=>document.getElementById(id);const esc=s=>String(s==null?'':s).replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));const norm=s=>String(s||'').trim().toLowerCase();const rawSongKey=(t,a)=>norm(t)+'|||'+norm(a),songAliasKeys=new Map();const songKey=(t,a)=>songAliasKeys.get(rawSongKey(t,a))||rawSongKey(t,a);
 function csv(text){const rows=[];let row=[],cell='',q=false;text=String(text||'').replace(/^\uFEFF/,'');for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];if(c==='"'&&q&&n==='"'){cell+='"';i++}else if(c==='"'){q=!q}else if(c===','&&!q){row.push(cell);cell=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&n==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}else cell+=c}row.push(cell);rows.push(row);return rows.filter(r=>r.some(x=>String(x).trim()!==''))}
 function parseDate(s){if(!s||s==='Active'||s==='--')return null;const p=String(s).replace(/-/g,'/').split('/');return p.length>=3?new Date(+p[0],+p[1]-1,+p[2]):null}function daysBetween(start,end=new Date()){if(!start)return 1;const s=new Date(start.getFullYear(),start.getMonth(),start.getDate()),e=new Date(end.getFullYear(),end.getMonth(),end.getDate());return Math.max(1,Math.floor((e-s)/86400000)+1)}function dayLabel(n){return `${Math.max(1,parseInt(n,10)||1)}日目`}function countTo(el,value,suffix=''){if(!el)return;const n=parseInt(value,10);if(!Number.isFinite(n)){el.textContent=value;return}const start=performance.now(),from=parseInt(el.dataset.count||'0',10)||0,duration=520;function tick(now){const p=Math.min(1,(now-start)/duration),v=Math.round(from+(n-from)*(1-Math.pow(1-p,3)));el.dataset.count=v;el.textContent=`${v}${suffix}`;if(p<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}function mmdd(v){if(!v)return'';const s=String(v).trim().replace(/-/g,'/');if(!s||s==='0')return'';if(/^\d{1,2}\/\d{1,2}$/.test(s)){const p=s.split('/');return p[0].padStart(2,'0')+'/'+p[1].padStart(2,'0')}const p=s.split('/');return p.length>=3?p[p.length-2].padStart(2,'0')+'/'+p[p.length-1].padStart(2,'0'):s}async function getText(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('通信失敗');return await r.text()}function showLoad(on,msg='ロード中...'){$('loadingText').textContent=msg;$('loading').classList.toggle('hidden',!on)}function cover(img){return img&&img!=='0'?`<img src="${esc(img)}" class="w-11 h-11 rounded-lg object-cover border border-zinc-800 flex-shrink-0">`:`<div class="w-11 h-11 rounded-lg bg-zinc-950 flex items-center justify-center border border-zinc-900 flex-shrink-0"><i class="fa-solid fa-music text-zinc-700 text-xs"></i></div>`}function play(url){return url&&url!=='#'?`<a href="${esc(url)}" target="_blank" onclick="event.stopPropagation()" class="btn inline-flex items-center justify-center gap-2 w-full py-3 rounded-xl text-sm font-black text-pink-200 bg-pink-500/15 border border-pink-500/30"><i class="fa-solid fa-play"></i> 楽曲リンクを開く</a>`:`<span class="inline-flex items-center justify-center gap-2 w-full py-3 rounded-xl text-sm font-bold text-zinc-600 bg-zinc-900/40 border border-zinc-900"><i class="fa-solid fa-link-slash"></i> リンク未登録</span>`}
 function buildTracks(c25,c26){const parse=(text,year)=>csv(text).slice(1).map((r,i)=>{const title=String(r[0]||'').trim(),artist=String(r[1]||'').trim();if(!title&&!artist)return null;if(['Title','楽曲名','2025','2026'].includes(title)||title.startsWith('※'))return null;const reg=mmdd(r[6]),rem=mmdd(r[7]);let days=parseInt(r[8],10)||0;const regDate=reg?`${year}/${reg}`:'--',removedDate=rem?`${year}/${rem}`:'Active';if(reg){const d=parseDate(regDate),e=removedDate==='Active'?new Date():parseDate(removedDate);if(!days||removedDate==='Active')days=daysBetween(d,e)}return{year,title,artist,rawReg:reg,rawRem:rem||'Active',regDate,removedDate,days:Math.max(1,days),note:String(r[10]||'').trim(),img:String(r[11]||'').trim(),link:String(r[12]||'#').trim(),sourceIndex:i+2}}).filter(Boolean);tracks=[...parse(c25,'2025'),...parse(c26,'2026')];rebuildMasters()}function rebuildMasters(){const imgs={},links={},map={};tracks.forEach(t=>{const k=songKey(t.title,t.artist);if(t.img&&t.img!=='0')imgs[k]=t.img;if(t.link&&t.link!=='#')links[k]=t.link});tracks.forEach(t=>{const k=songKey(t.title,t.artist);if(imgs[k])t.img=imgs[k];if(links[k])t.link=links[k];if(t.removedDate==='Active'){const d=parseDate(t.regDate);t.days=daysBetween(d)}else t.days=Math.max(1,parseInt(t.days,10)||1);if(!map[k])map[k]={title:t.title,artist:t.artist,img:t.img,link:t.link,totalDays:0,history:[]};map[k].history.push(t);map[k].totalDays+=t.days});masters=Object.values(map);renderStats()}
@@ -169,7 +170,7 @@ document.addEventListener('DOMContentLoaded',()=>{bind();switchScene('home');ini
 </script>
 <script>
 let songKnowledgeRequest=0;
-const MEDIA_TAG_CACHE_KEY='dslMediaTagsV5';
+const MEDIA_TAG_CACHE_KEY='dslMediaTagsV6';
 function tagSongPart(value){return String(value||'').normalize('NFKC').toLowerCase().replace(/[‐‑‒–—―ー]/g,'-').replace(/[・･]/g,'').replace(/[\s「」『』【】()（）[\]［］]/g,'')}
 function tagSongKey(title,artist){return tagSongPart(title)+'|||'+tagSongPart(artist)}
 const VERIFIED_MEDIA_RECORDS={
@@ -208,6 +209,14 @@ function mediaTagExcluded(song){
   return REJECTED_MEDIA_RECORDS.has(tagSongKey(song.title,song.artist));
 }
 
+function mediaTitleMatches(songTitle,pageTitle){
+  return !!(window.DSL_SONG_IDENTITY&&window.DSL_SONG_IDENTITY.mediaTitleMatches(songTitle,pageTitle));
+}
+
+function mediaTextMentionsTitle(text,title){
+  return !!(window.DSL_SONG_IDENTITY&&window.DSL_SONG_IDENTITY.textMentionsTitle(text,title));
+}
+
 function requestPublicJson(url,prefix,timeout=15000){
   return new Promise((resolve,reject)=>{
     const callbackName=prefix+Date.now()+'_'+Math.floor(Math.random()*100000),script=document.createElement('script');
@@ -226,12 +235,12 @@ function requestPublicJson(url,prefix,timeout=15000){
 function mediaRecordFromPages(song,pages,allowWorkPages=false){
   const titleKey=tagSongPart(song.title),artistKey=tagSongPart(song.artist);
   const candidates=pages.filter(candidate=>{
-    const pageKey=tagSongPart(candidate.title),extract=String(candidate.extract||''),extractKey=tagSongPart(extract);
-    const titlePage=pageKey.includes(titleKey)||titleKey.includes(pageKey);
-    const workPage=allowWorkPages&&extractKey.includes(titleKey)&&extractKey.includes(artistKey);
+    const extract=String(candidate.extract||''),extractKey=tagSongPart(extract);
+    const titlePage=mediaTitleMatches(song.title,candidate.title);
+    const workPage=allowWorkPages&&mediaTextMentionsTitle(extract,song.title)&&extractKey.includes(artistKey);
     return (titlePage||workPage)&&/(アニメ|映画|劇場版|ドラマ|主題歌|挿入歌|テーマソング|オープニングテーマ|エンディングテーマ)/.test(extract);
   }).sort((a,b)=>{
-    const score=page=>(/[（(]曲[）)]/.test(page.title)?4:0)+(tagSongPart(page.extract).includes(artistKey)?2:0)+(tagSongPart(page.title).includes(titleKey)?2:0);
+    const score=page=>(/[（(]曲[）)]/.test(page.title)?4:0)+(tagSongPart(page.extract).includes(artistKey)?2:0)+(mediaTitleMatches(song.title,page.title)?2:0);
     return score(b)-score(a);
   });
   const relationPattern=/(主題歌|挿入歌|テーマソング|オープニングテーマ|エンディングテーマ)/;
@@ -239,7 +248,7 @@ function mediaRecordFromPages(song,pages,allowWorkPages=false){
   let page=null,sentence='';
   for(const candidate of candidates){
     const sentences=String(candidate.extract||'').match(/[^。！？]+[。！？]?/g)||[];
-    const match=sentences.find(value=>relationPattern.test(value)&&mediaPattern.test(value)&&(!allowWorkPages||tagSongPart(candidate.title).includes(titleKey)||tagSongPart(value).includes(titleKey)));
+    const match=sentences.find(value=>relationPattern.test(value)&&mediaPattern.test(value)&&(!allowWorkPages||mediaTitleMatches(song.title,candidate.title)||mediaTextMentionsTitle(value,song.title)));
     if(match){page=candidate;sentence=match;break}
   }
   if(!sentence)return{tags:[]};
@@ -1740,11 +1749,11 @@ function renderModalReunionSignal(title,artist){
 const openModalWithReunionSignal=openModal;
 openModal=function(title,artist){openModalWithReunionSignal(title,artist);renderModalReunionSignal(title,artist)};
 </script>
-<script src="awards-engine.js?v=20261201-awards"></script>
+<script src="awards-engine.js?v=20261203-identity"></script>
 <script src="awards-page.js?v=20261201-awards"></script>
 <script src="spotify-playlists.js?v=20261130-playlist-api"></script>
-<script src="streaming-services.js?v=20261201-awards"></script>
-<script src="data-sync.js?v=20261130-chronical-playlists"></script>
+<script src="streaming-services.js?v=20261203-identity"></script>
+<script src="data-sync.js?v=20261203-admin-access"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

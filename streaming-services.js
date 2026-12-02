@@ -225,12 +225,62 @@
     });
   }
 
-  const rebuildMastersBeforeStreaming = rebuildMasters;
+  function trackIdentityKey(row) {
+    return window.DSL_SONG_IDENTITY
+      ? window.DSL_SONG_IDENTITY.trackKey(row)
+      : 'name:' + rawSongKey(row.title, row.artist);
+  }
+
+  function masterFor(title, artist) {
+    const key = songKey(title, artist);
+    return masters.find(master => songKey(master.title, master.artist) === key) ||
+      masters.find(master => (master.history || []).some(row => songKey(row.title, row.artist) === key));
+  }
+
+  function distinctAlbum(album, title) {
+    if (!album) return '';
+    return window.DSL_SONG_IDENTITY && window.DSL_SONG_IDENTITY.sameDisplayText(album, title) ? '' : album;
+  }
+
+  window.DSL_MASTER_FOR = masterFor;
+
   rebuildMasters = function () {
     tracks.forEach(normalizeTrackStreaming);
-    rebuildMastersBeforeStreaming();
-    masters.forEach(aggregateMasterStreaming);
+    const groups = new Map();
+    tracks.forEach(row => {
+      if (row.removedDate === 'Active') row.days = daysBetween(parseDate(row.regDate));
+      else row.days = Math.max(1, parseInt(row.days, 10) || 1);
+      const key = trackIdentityKey(row);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    });
+    songAliasKeys.clear();
+    masters = [...groups.entries()].map(([identityKey, history]) => {
+      const newest = history.slice().sort(sortNewest)[0] || history[0];
+      const imageRow = history.slice().sort(sortNewest).find(row => row.img && row.img !== '0');
+      const linkRow = history.slice().sort(sortNewest).find(row => row.link && row.link !== '#');
+      const image = imageRow ? imageRow.img : newest.img;
+      const link = linkRow ? linkRow.link : newest.link;
+      const canonicalKey = rawSongKey(newest.title, newest.artist);
+      history.forEach(row => {
+        songAliasKeys.set(rawSongKey(row.title, row.artist), canonicalKey);
+        if ((!row.img || row.img === '0') && image) row.img = image;
+        if ((!row.link || row.link === '#') && link) row.link = link;
+      });
+      const master = {
+        title: newest.title,
+        artist: newest.artist,
+        img: image,
+        link,
+        identityKey,
+        totalDays: history.reduce((sum, row) => sum + row.days, 0),
+        history
+      };
+      aggregateMasterStreaming(master);
+      return master;
+    });
     saveMetadata();
+    renderStats();
   };
 
   const buildTracksBeforeStreaming = buildTracks;
@@ -239,6 +289,21 @@
     attachOptionalColumns(csv2025, '2025');
     attachOptionalColumns(csv2026, '2026');
     rebuildMasters();
+  };
+
+  const renderTimelineBeforeIdentity = renderTimeline;
+  renderTimeline = function () {
+    const input = $('timelineSearch');
+    const query = norm(input && input.value);
+    const exact = query && tracks.some(row => norm(row.title) === query || norm(row.artist) === query);
+    if (!exact) return renderTimelineBeforeIdentity();
+    const allTracks = tracks;
+    tracks = allTracks.filter(row => norm(row.title) === query || norm(row.artist) === query);
+    try {
+      return renderTimelineBeforeIdentity();
+    } finally {
+      tracks = allTracks;
+    }
   };
 
   function rowsToCsv(rows) {
@@ -1000,7 +1065,7 @@
 
   const loadSongKnowledgeBeforeStreaming = loadSongKnowledge;
   loadSongKnowledge = function (song, requestId) {
-    const master = masters.find(item => songKey(item.title, item.artist) === songKey(song.title, song.artist));
+    const master = masterFor(song.title, song.artist);
     const values = (master && master.streaming) || song.streaming || song;
     const trackId = cleanValue(values.spotifyTrackId || spotifyTrackId(values.spotifyUrl || song.link));
     if (!trackId) {
@@ -1012,7 +1077,7 @@
     target.dataset.related = '';
     loadRelatedWork(song, requestId);
     const cachedParts = [
-      values.album ? '「' + values.album + '」' : '',
+      distinctAlbum(values.album, song.title) ? '「' + distinctAlbum(values.album, song.title) + '」' : '',
       values.durationMs ? formatDuration(values.durationMs) : '',
       values.isrc ? 'ISRC ' + values.isrc : ''
     ].filter(Boolean);
@@ -1024,7 +1089,7 @@
       if (requestId !== songKnowledgeRequest || !$('aiKnowledge') || !item) return;
       const metadata = spotifyTrackMetadata(item);
       const release = item.album && item.album.release_date ? item.album.release_date : '公開日情報なし';
-      const description = [metadata.album ? '「' + metadata.album + '」' : '', formatDuration(metadata.durationMs), metadata.isrc ? 'ISRC ' + metadata.isrc : ''].filter(Boolean).join(' / ');
+      const description = [distinctAlbum(metadata.album, song.title) ? '「' + distinctAlbum(metadata.album, song.title) + '」' : '', formatDuration(metadata.durationMs), metadata.isrc ? 'ISRC ' + metadata.isrc : ''].filter(Boolean).join(' / ');
       $('aiKnowledge').dataset.music = knowledgeBlock('Spotify作品情報', description || 'Spotify Track ID ' + trackId) + knowledgeBlock('公開時期', release);
       streamingMetadata[metadataKey(song.title, song.artist)] = mergeStreamingValues(streamingMetadata[metadataKey(song.title, song.artist)], metadata);
       saveMetadata();
@@ -1046,7 +1111,7 @@
   function serviceMetadataHtml(song) {
     const values = song.streaming || song;
     const chips = [
-      values.album ? '<span class="streaming-meta-chip"><i class="fa-solid fa-compact-disc"></i>' + esc(values.album) + '</span>' : '',
+      distinctAlbum(values.album, song.title) ? '<span class="streaming-meta-chip"><i class="fa-solid fa-compact-disc"></i>' + esc(distinctAlbum(values.album, song.title)) + '</span>' : '',
       values.durationMs ? '<span class="streaming-meta-chip"><i class="fa-solid fa-clock"></i>' + formatDuration(values.durationMs) + '</span>' : '',
       values.isrc ? '<span class="streaming-meta-chip">ISRC ' + esc(values.isrc) + '</span>' : '',
       values.spotifyTrackId ? '<span class="streaming-meta-chip"><i class="fa-brands fa-spotify"></i>' + esc(values.spotifyTrackId) + '</span>' : ''
@@ -1056,8 +1121,8 @@
 
   const openModalBeforeStreaming = openModal;
   openModal = function (title, artist) {
-    openModalBeforeStreaming(title, artist);
-    const song = masters.find(item => songKey(item.title, item.artist) === songKey(title, artist));
+    const song = masterFor(title, artist);
+    openModalBeforeStreaming(song ? song.title : title, song ? song.artist : artist);
     const content = $('modalContent');
     if (!song || !content) return;
     const directLink = [...content.children].find(element => element.matches && element.matches('a[href]'));
@@ -1072,7 +1137,7 @@
   };
 
   async function findSpotifyTrackId(song) {
-    const master = masters.find(item => songKey(item.title, item.artist) === songKey(song.title, song.artist));
+    const master = masterFor(song.title, song.artist);
     const direct = cleanValue((master && master.spotifyTrackId) || song.spotifyTrackId || spotifyTrackId(song.spotifyUrl || song.link));
     if (direct) return direct;
     const isrc = cleanValue((master && master.isrc) || song.isrc);
@@ -1148,7 +1213,7 @@
     let selected = [];
     let duration = 0;
     for (const song of active) {
-      const master = masters.find(item => songKey(item.title, item.artist) === songKey(song.title, song.artist));
+      const master = masterFor(song.title, song.artist);
       const milliseconds = Number((master && master.durationMs) || song.durationMs) || 0;
       if (milliseconds && duration + milliseconds > 75 * 60 * 1000) continue;
       selected.push(song);
@@ -1160,7 +1225,7 @@
       selected = awards.ensureTopArtistInPlaylist(selected, active, term, {
         limitMs: 75 * 60 * 1000,
         duration: row => {
-          const master = masters.find(item => songKey(item.title, item.artist) === songKey(row.title, row.artist));
+          const master = masterFor(row.title, row.artist);
           return Number((master && master.durationMs) || row.durationMs) || 0;
         }
       });

@@ -73,7 +73,7 @@
     const content = document.getElementById('modalContent');
     const today = new Date().toISOString().slice(0, 10);
     const adminTools = authenticated
-      ? '<div class="device-playlist-tools"><p>Spotifyプレイリスト</p>' +
+      ? '<div class="device-playlist-tools"><a class="device-admin-action device-admin-open" href="admin.html"><i class="fa-solid fa-shield-halved"></i><span><b>DailySoundLog Admin</b><small>管理画面を開く</small></span><i class="fa-solid fa-chevron-right"></i></a><p>Spotifyプレイリスト</p>' +
         '<button id="deviceCreate75Playlist" class="btn device-playlist-button"><i class="fa-brands fa-spotify"></i><span><b>75分プレイリスト</b><small>登録中の曲から作成</small></span></button>' +
         '<div class="device-playlist-date"><input id="devicePlaylistDate" type="date" value="' + today + '"><button id="deviceCreateDatePlaylist" class="btn device-playlist-button"><i class="fa-solid fa-calendar-day"></i><span><b>日付指定</b><small>その日の在籍曲から作成</small></span></button></div>' +
         '<button id="deviceSpotifyReconnect" class="btn device-spotify-reconnect"><i class="fa-solid fa-rotate"></i>Spotify接続を更新</button></div>'
@@ -101,24 +101,35 @@
     const header = document.querySelector('.site-header');
     const navigation = header && header.querySelector('nav');
     if (!header || !navigation) return null;
+    const controls = document.createElement('div');
+    controls.className = 'public-admin-tools hidden';
+    const direct = document.createElement('a');
+    direct.id = 'adminDirectButton';
+    direct.className = 'btn public-admin-link';
+    direct.href = 'admin.html';
+    direct.setAttribute('aria-label', '管理画面を開く');
+    direct.title = '管理画面へ';
+    direct.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
     button = document.createElement('button');
     button.id = 'adminSettingsButton';
     button.type = 'button';
-    button.className = 'btn public-admin-settings hidden';
+    button.className = 'btn public-admin-settings';
     button.setAttribute('aria-label', '端末設定');
     button.title = '端末設定';
-    button.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
-    header.insertBefore(button, navigation);
+    button.innerHTML = '<i class="fa-solid fa-gear"></i>';
+    controls.append(direct, button);
+    header.insertBefore(controls, navigation);
     return button;
   }
 
   async function verifyAdminSession() {
     const token = localStorage.getItem(ADMIN_SESSION_KEY);
     const button = ensureAdminSettingsButton();
+    const controls = button && button.closest('.public-admin-tools');
     if (!token) {
       window.DSL_PUBLIC_ADMIN_AUTHENTICATED = false;
       if (typeof window.DSL_SET_INLINE_ADMIN_ACCESS === 'function') window.DSL_SET_INLINE_ADMIN_ACCESS(false);
-      if (button) button.classList.add('hidden');
+      if (controls) controls.classList.add('hidden');
       return false;
     }
     try {
@@ -134,14 +145,14 @@
       window.DSL_PUBLIC_ADMIN_AUTHENTICATED = true;
       if (typeof window.DSL_SET_INLINE_ADMIN_ACCESS === 'function') window.DSL_SET_INLINE_ADMIN_ACCESS(true);
       if (button) {
-        button.classList.remove('hidden');
+        if (controls) controls.classList.remove('hidden');
         button.onclick = () => openDeviceSettings(true);
       }
       return true;
     } catch (error) {
       window.DSL_PUBLIC_ADMIN_AUTHENTICATED = false;
       if (typeof window.DSL_SET_INLINE_ADMIN_ACCESS === 'function') window.DSL_SET_INLINE_ADMIN_ACCESS(false);
-      if (button) button.classList.add('hidden');
+      if (controls) controls.classList.add('hidden');
       return false;
     }
   }

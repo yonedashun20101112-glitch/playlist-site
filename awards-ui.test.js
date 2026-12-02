@@ -104,6 +104,24 @@ async function main() {
   await new Promise(resolve => setTimeout(resolve, 150));
   const adminMobile = JSON.parse((await evaluate(`JSON.stringify((()=>{const buttons=[...document.querySelectorAll('.mobile-nav button')];return {nav:buttons.length,minWidth:Math.min(...buttons.map(button=>button.getBoundingClientRect().width)),overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
   if (adminMobile.nav !== 6 || adminMobile.minWidth < 50 || adminMobile.overflow) throw new Error('Admin DSL Awards mobile UI is incorrect: ' + JSON.stringify(adminMobile));
+
+  const adminMobileViews = JSON.parse((await evaluate(`JSON.stringify((()=>{
+    const names=[...new Set([...document.querySelectorAll('.mobile-nav [data-view]')].map(button=>button.dataset.view))];
+    const views=names.map(name=>{
+      document.querySelector('.mobile-nav [data-view="'+name+'"]')?.click();
+      const active=document.getElementById('view-'+name),rect=active?.getBoundingClientRect();
+      return {name,active:active?.classList.contains('active'),left:rect?.left,right:rect?.right,width:rect?.width,overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    document.getElementById('newSongButton')?.click();
+    const modal=document.querySelector('#modal .modal-box'),rect=modal?.getBoundingClientRect();
+    const fields=[...document.querySelectorAll('#songForm input,#songForm select')].map(field=>field.getBoundingClientRect()).map(box=>({left:box.left,right:box.right,width:box.width}));
+    return {views,modal:{visible:!!modal&&!document.getElementById('modal')?.classList.contains('hidden'),left:rect?.left,right:rect?.right,width:rect?.width,overflow:document.documentElement.scrollWidth-innerWidth},fields};
+  })())`)).result.result.value);
+  const badView = adminMobileViews.views.find(view => !view.active || view.left < -1 || view.right > 391 || view.overflow > 1);
+  const badField = adminMobileViews.fields.find(field => field.left < -1 || field.right > 391 || field.width > 390);
+  if (badView || badField || !adminMobileViews.modal.visible || adminMobileViews.modal.left < -1 || adminMobileViews.modal.right > 391 || adminMobileViews.modal.overflow > 1) {
+    throw new Error('Admin mobile views exceed the viewport: ' + JSON.stringify(adminMobileViews));
+  }
   await capture('awards-admin-mobile');
 
   console.log('DSL Awards UI tests passed');
