@@ -39,12 +39,14 @@ async function main() {
     sessionStorage.setItem('introPlayed','1');
     if(location.pathname.endsWith('/admin.html')) localStorage.setItem('dslAdminDeviceSessionV1','awards-ui-session');
     const sampleRows=()=>{
-      const rows=Array.from({length:7},()=>Array(21).fill(''));
+      const rows=Array.from({length:9},()=>Array(21).fill(''));
       rows[1][0]='Title';rows[1][1]='Artist';
       rows[3][0]='夜に駆ける';rows[3][1]='YOASOBI';rows[3][6]='04/01';rows[3][7]='08/31';rows[3][8]='153';rows[3][11]='https://example.com/yoasobi.jpg';
       rows[4][0]='水平線';rows[4][1]='back number';rows[4][6]='05/01';rows[4][7]='10/31';rows[4][8]='184';
       rows[5][0]='HANABI';rows[5][1]='Mr.Children';rows[5][6]='01/01';rows[5][7]='';rows[5][8]='300';
       rows[6][0]='夜に駆ける';rows[6][1]='YOASOBI';rows[6][6]='11/01';rows[6][7]='11/30';rows[6][8]='30';
+      rows[7][0]='シグナル';rows[7][1]='WANIMA';rows[7][6]='04/14';rows[7][7]='04/25';rows[7][8]='12';
+      rows[8][0]='あの日、あの場所';rows[8][1]='WANIMA';rows[8][6]='07/23';rows[8][7]='08/03';rows[8][8]='12';
       return rows;
     };
     const csv=rows=>rows.map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\\n');
@@ -55,6 +57,7 @@ async function main() {
       if(text.includes('script.google.com')){
         let body={};try{body=JSON.parse(options.body||'{}')}catch(error){}
         const action=body.action||new URL(text).searchParams.get('action')||'';
+        if(action==='getData')return Promise.resolve(new Response(JSON.stringify({status:'success',tracks2025:sampleRows(),tracks2026:sampleRows()}),{status:200}));
         if(action==='getAwards')return Promise.resolve(new Response(JSON.stringify({status:'success',years:{},topArtistTerms:{}}),{status:200}));
         if(action==='adminStatus')return Promise.resolve(new Response(JSON.stringify({status:'success',authenticated:true,sessions:[],currentSessionId:'ui',sheets:[{connected:true}],checkedAt:new Date().toISOString()}),{status:200}));
         if(action==='getAdminData')return Promise.resolve(new Response(JSON.stringify({status:'success',tracks2025:sampleRows(),tracks2026:sampleRows(),fetchedAt:new Date().toISOString()}),{status:200}));
@@ -73,11 +76,16 @@ async function main() {
   const switchResult = (await evaluate(`(()=>{try{switchScene('awards');return {ok:true,scene:document.getElementById('scene-awards')?.className}}catch(error){return {ok:false,error:error.stack||error.message}}})()`)).result.result.value;
   if (!switchResult.ok) throw new Error('Switching to DSL Awards failed: ' + switchResult.error + '\nPage exceptions: ' + exceptions.map(item => item.exception && item.exception.description || item.text).join('\n'));
   await new Promise(resolve => setTimeout(resolve, 250));
-  const publicDesktop = JSON.parse((await evaluate(`JSON.stringify((()=>{document.querySelector('[data-awards-year="2025"]')?.click();const scene=document.getElementById('scene-awards'),winner=[...document.querySelectorAll('.award-tile')].find(card=>card.textContent.includes('最長登録楽曲賞'))?.querySelector('.award-winner b')?.textContent||'';return {active:scene?.classList.contains('active'),tiles:document.querySelectorAll('.award-tile').length,terms:document.querySelectorAll('.award-term').length,winner,home:!!document.getElementById('homeAwardsTeaser'),ranking:!!document.getElementById('rankingAwardsTeaser'),overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
-  if (!publicDesktop.active || publicDesktop.tiles !== 9 || publicDesktop.terms < 3 || !publicDesktop.winner || publicDesktop.winner === '該当なし' || !publicDesktop.home || !publicDesktop.ranking || publicDesktop.overflow) {
+  const publicDesktop = JSON.parse((await evaluate(`JSON.stringify((()=>{document.querySelector('[data-awards-year="2025"]')?.click();const scene=document.getElementById('scene-awards'),winner=[...document.querySelectorAll('.award-tile')].find(card=>card.textContent.includes('最長登録楽曲賞'))?.querySelector('.award-winner b')?.textContent||'',wanima=[...document.querySelectorAll('.award-term')].find(card=>card.textContent.includes('2027')&&card.textContent.includes('WANIMA')),reason=wanima?.querySelector('details p')?.textContent||'';return {active:scene?.classList.contains('active'),tiles:document.querySelectorAll('.award-tile').length,terms:document.querySelectorAll('.award-term').length,winner,wanima:!!wanima,reasonLength:reason.length,home:!!document.getElementById('homeAwardsTeaser'),ranking:!!document.getElementById('rankingAwardsTeaser'),overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
+  if (!publicDesktop.active || publicDesktop.tiles !== 9 || publicDesktop.terms < 3 || !publicDesktop.winner || publicDesktop.winner === '該当なし' || !publicDesktop.wanima || publicDesktop.reasonLength < 500 || !publicDesktop.home || !publicDesktop.ranking || publicDesktop.overflow) {
     throw new Error('Public DSL Awards desktop UI is incorrect: ' + JSON.stringify(publicDesktop));
   }
   await capture('awards-public-desktop');
+
+  const wanimaAward = JSON.parse((await evaluate(`JSON.stringify((()=>{document.querySelector('[data-awards-year="2026"]')?.click();const crown=document.querySelector('.awards-crown');return {winner:crown?.querySelector('strong')?.textContent||'',metric:crown?.querySelector('.awards-metric')?.textContent||'',reasonLength:crown?.querySelector('.awards-reason')?.textContent.length||0,status:document.querySelector('.awards-status')?.textContent||''}})())`)).result.result.value);
+  if (wanimaAward.winner !== 'WANIMA' || !wanimaAward.metric.includes('2027年度') || wanimaAward.reasonLength < 500 || !wanimaAward.status.includes('TOPアーティスト決定')) {
+    throw new Error('WANIMA award announcement is incorrect: ' + JSON.stringify(wanimaAward));
+  }
 
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
   await new Promise(resolve => setTimeout(resolve, 150));
@@ -87,13 +95,21 @@ async function main() {
   }
   await capture('awards-public-mobile');
 
+  await evaluate(`switchScene('topartists')`);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  const topArtist2027 = JSON.parse((await evaluate(`JSON.stringify((()=>{const area=document.getElementById('topArtistsArea'),reason=area?.querySelector('.award-reason-panel p')?.textContent||'';return {name:area?.querySelector('.award-name')?.textContent||'',preTerm:area?.querySelector('.award-preterm')?.textContent||'',reasonLength:reason.length,songs:area?.querySelectorAll('.award-song').length||0,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
+  if (topArtist2027.name !== 'WANIMA' || !topArtist2027.preTerm.includes('2027年1月1日') || !topArtist2027.preTerm.includes('一曲以上登録') || topArtist2027.reasonLength < 500 || topArtist2027.songs < 2 || topArtist2027.overflow) {
+    throw new Error('2027 TOP artist UI is incorrect: ' + JSON.stringify(topArtist2027));
+  }
+  await capture('top-artist-2027-mobile');
+
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: 'http://127.0.0.1:8768/admin.html?awards-ui=1' });
   await new Promise(resolve => setTimeout(resolve, 3200));
   await evaluate(`document.querySelector('[data-view="awards"]')?.click()`);
   await new Promise(resolve => setTimeout(resolve, 150));
-  const adminDesktop = JSON.parse((await evaluate(`JSON.stringify((()=>{const view=document.getElementById('view-awards');return {active:view?.classList.contains('active'),objective:document.querySelectorAll('.admin-award-row').length,editors:document.querySelectorAll('.subjective-editor').length,candidates:document.querySelectorAll('.admin-candidate-group').length,finalDisabled:document.getElementById('awardsFinalize')?.disabled,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
-  if (!adminDesktop.active || adminDesktop.objective !== 6 || adminDesktop.editors !== 4 || adminDesktop.candidates !== 3 || !adminDesktop.finalDisabled || adminDesktop.overflow) {
+  const adminDesktop = JSON.parse((await evaluate(`JSON.stringify((()=>{const view=document.getElementById('view-awards'),termArtist=document.getElementById('awardsTermArtists')?.value||'',termReason=document.querySelector('[data-term-reason="WANIMA"]')?.value||'';return {active:view?.classList.contains('active'),objective:document.querySelectorAll('.admin-award-row').length,editors:document.querySelectorAll('.subjective-editor').length,candidates:document.querySelectorAll('.admin-candidate-group').length,termArtist,termReasonLength:termReason.length,finalDisabled:document.getElementById('awardsFinalize')?.disabled,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
+  if (!adminDesktop.active || adminDesktop.objective !== 6 || adminDesktop.editors !== 4 || adminDesktop.candidates !== 3 || adminDesktop.termArtist !== 'WANIMA' || adminDesktop.termReasonLength < 500 || !adminDesktop.finalDisabled || adminDesktop.overflow) {
     throw new Error('Admin DSL Awards desktop UI is incorrect: ' + JSON.stringify(adminDesktop));
   }
 

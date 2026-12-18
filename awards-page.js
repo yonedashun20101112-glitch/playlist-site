@@ -93,9 +93,48 @@
     return { ...(snapshot.objectiveResults || {}), ...(snapshot.subjectiveResults || {}) };
   }
 
+  function artistSongsForAward(year, artist) {
+    const songs = new Map();
+    rows().forEach(row => {
+      if (engine.normalize(row.artist) !== engine.normalize(artist)) return;
+      const overlap = engine.overlapForYear(row, year, new Date());
+      if (!overlap.days) return;
+      const key = engine.songKey(row);
+      const song = songs.get(key) || { title: row.title, artist: row.artist, img: row.img || '', days: 0 };
+      song.days += overlap.days;
+      if (!song.img && row.img) song.img = row.img;
+      songs.set(key, song);
+    });
+    return [...songs.values()].sort((left, right) => right.days - left.days).slice(0, 3);
+  }
+
+  function decidedTopArtistResult(calculated) {
+    const term = engine.topTermForYear(publicData, Number(calculated.year) + 1);
+    if (!term.artists.length || Number(term.sourceAwardYear) !== Number(calculated.year)) return null;
+    const reasons = term.artists.map(artist => {
+      const custom = term.reasons && (term.reasons[artist] || term.reasons[engine.normalize(artist)]);
+      return engine.topArtistSelectionReason(rows(), calculated.year, artist, custom);
+    });
+    const relatedSongs = term.artists.flatMap(artist => artistSongsForAward(calculated.year, artist)).slice(0, 3);
+    return {
+      id: 'top_artist',
+      label: 'TOPアーティスト賞',
+      recipient: term.artists.join(' / '),
+      recipientType: 'artist',
+      metric: term.year + '年度任期決定',
+      reason: reasons.join('\n\n'),
+      relatedSongs,
+      objective: false
+    };
+  }
+
   function resultFor(definition, calculated, record) {
     const saved = storedResults(record)[definition.id];
     if (saved && saved.recipient) return { ...saved, id: definition.id, label: definition.label, objective: definition.type === 'objective' };
+    if (definition.id === 'top_artist') {
+      const decided = decidedTopArtistResult(calculated);
+      if (decided) return decided;
+    }
     if (definition.type === 'objective') return calculated.objectiveResults[definition.id];
     return {
       id: definition.id,
@@ -112,6 +151,8 @@
   function statusMeta(year, record) {
     if (record && record.status === 'corrected') return { label: '訂正版', className: 'corrected', note: '公開後の訂正を反映しています。' };
     if (record && record.status === 'published') return { label: '発表済み', className: 'published', note: '発表時点の集計値で固定されています。' };
+    const nextTerm = engine.topTermForYear(publicData, Number(year) + 1);
+    if (nextTerm.artists.length && Number(nextTerm.sourceAwardYear) === Number(year)) return { label: 'TOPアーティスト決定', className: 'published', note: nextTerm.year + '年度TOPアーティストを発表済みです。その他の表彰は確定まで暫定表示です。' };
     if (Number(year) < currentYear) return { label: '遡及集計', className: 'retroactive', note: 'DataBankの保存履歴から客観賞を遡って集計しています。主観賞は未選出です。' };
     return { label: '集計中', className: 'draft', note: '12月下旬の発表まで暫定値です。受賞結果としてはまだ確定していません。' };
   }
@@ -190,8 +231,10 @@
     const year = Math.max(2025, currentYear);
     const calculated = engine.calculateAwards(rows(), year);
     const longest = calculated.objectiveResults.longest_song;
+    const nextTerm = engine.topTermForYear(publicData, year + 1);
+    const topArtistDecided = nextTerm.artists.length && Number(nextTerm.sourceAwardYear) === year;
     const home = byId('homeAwardsTeaser');
-    if (home) home.innerHTML = '<span class="home-awards-mark"><i class="fa-solid fa-trophy"></i></span><span class="home-awards-copy"><small>DSL AWARDS ' + year + '</small><b>' + (recordForYear(year) ? '年間表彰を公開中' : '年間表彰を集計中') + '</b><span>' + html(longest && longest.recipient !== '該当なし' ? '現在の最長登録候補「' + longest.recipient + '」' : '一年の記録から受賞候補を選出します') + '</span></span><i class="fa-solid fa-arrow-right"></i>';
+    if (home) home.innerHTML = '<span class="home-awards-mark"><i class="fa-solid fa-trophy"></i></span><span class="home-awards-copy"><small>DSL AWARDS ' + year + '</small><b>' + (topArtistDecided ? nextTerm.year + '年度TOPアーティスト決定' : recordForYear(year) ? '年間表彰を公開中' : '年間表彰を集計中') + '</b><span>' + html(topArtistDecided ? nextTerm.artists.join(' / ') + 'の選出理由を公開しました' : longest && longest.recipient !== '該当なし' ? '現在の最長登録候補「' + longest.recipient + '」' : '一年の記録から受賞候補を選出します') + '</span></span><i class="fa-solid fa-arrow-right"></i>';
     const ranking = byId('rankingAwardsTeaser');
     if (ranking) ranking.innerHTML = '<span><i class="fa-solid fa-crown"></i></span><div><small>ランキングの先にある年間表彰</small><b>DSL AWARDSを見る</b><p>客観集計と管理者選定を分け、選出基準まで公開しています。</p></div><i class="fa-solid fa-arrow-right"></i>';
   }

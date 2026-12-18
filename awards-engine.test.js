@@ -37,7 +37,26 @@ assert.ok(reason.includes('個人的評価はDataBankから推測せず'));
 const defaultTerms = awards.mergeTopArtistTerms({});
 assert.deepEqual(defaultTerms['2025'].artists, ['YOASOBI', 'back number']);
 assert.deepEqual(defaultTerms['2026'].artists, ['Mr.Children']);
+assert.deepEqual(defaultTerms['2027'].artists, ['WANIMA']);
 assert.equal(defaultTerms['2027'].ruleApplies, true);
+assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('2025年に「ともに」が二度登録'));
+assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('数値上の首位を根拠とした選出ではありません'));
+assert.ok(defaultTerms['2027'].reasons.WANIMA.length > 500);
+
+const legacyPendingTerms = awards.mergeTopArtistTerms({
+  '2027': { year: 2027, artists: [], note: 'DSL AWARDS 2026で選出予定です。', reasons: {}, ruleApplies: true, sourceAwardYear: 2026 }
+});
+assert.deepEqual(legacyPendingTerms['2027'].artists, ['WANIMA']);
+assert.equal(legacyPendingTerms['2027'].note, defaultTerms['2027'].note);
+
+const staleCandidateTerms = awards.mergeTopArtistTerms({
+  '2027': { year: 2027, artists: ['旧候補'], updatedAt: '2026-12-10T00:00:00+09:00', reasons: { '旧候補': '旧理由' } }
+});
+assert.deepEqual(staleCandidateTerms['2027'].artists, ['WANIMA']);
+const correctedTerms = awards.mergeTopArtistTerms({
+  '2027': { year: 2027, artists: ['訂正候補'], updatedAt: '2026-12-19T00:00:00+09:00', reasons: { '訂正候補': '訂正理由' } }
+});
+assert.deepEqual(correctedTerms['2027'].artists, ['訂正候補']);
 
 const term2027 = { year: 2027, artists: ['Artist Alpha'], ruleApplies: true };
 const active = { year: '2027', title: 'Required Song', artist: 'Artist Alpha', regDate: '2027/01/01', removedDate: 'Active' };

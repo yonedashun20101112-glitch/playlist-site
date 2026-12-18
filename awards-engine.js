@@ -20,6 +20,8 @@
     { id: 'discovery', label: '最優秀発掘賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-gem', criteria: '対象年に初めて登録した曲を中心に、新しい発見として特に大きかった一曲を管理者が選定します。' }
   ];
 
+  const WANIMA_2027_REASON = '2027年度の年間TOPアーティストにはWANIMAを選出します。DataBankでは、2025年に「ともに」が二度登録され、同じ一曲へ時間を置いて戻る記録が残りました。2026年には「シグナル」と「あの日、あの場所」がそれぞれ12日間、合計24日間在籍し、4月・7月・8月の記録に登場しています。前年に一曲を繰り返し選び直した実績から、翌年には異なる二曲へ選曲が広がった流れは、単一曲の一時的な勢いだけではなく、年度をまたいで聴き直したくなる持続性と、WANIMAの楽曲を別の角度から掘り下げる余地の両方を示すものです。一方で、単純な在籍日数や登録曲数において2026年の最多だったわけではないため、数値上の首位を根拠とした選出ではありません。DSLのTOPアーティスト賞は、登録日数・登録曲数・過年度実績・年間の安定性に加え、次の一年の音楽体験を託したいという管理者の個人的評価を含む最高賞です。2025年から2026年へ記録が受け継がれ、再訪と新しい選曲の双方が確認できたこと、そして75分プレイリストに年間を通して楽曲を置くことで、まだ記録に現れていない魅力まで継続的に発見できると判断したことを重視しました。以上を踏まえ、WANIMAを2027年度年間TOPアーティストに決定します。任期は2027年1月1日から12月31日までとし、同年度から始まる年間継続規定の対象として、75分プレイリストにはWANIMAの楽曲を常時一曲以上在籍させます。';
+
   const DEFAULT_TOP_ARTIST_TERMS = {
     '2025': {
       year: 2025,
@@ -41,12 +43,13 @@
     },
     '2027': {
       year: 2027,
-      artists: [],
+      artists: ['WANIMA'],
       retroactive: false,
       ruleApplies: true,
       sourceAwardYear: 2026,
-      note: 'DSL AWARDS 2026で選出予定です。',
-      reasons: {}
+      decidedAt: '2026-12-18T00:00:00+09:00',
+      note: 'DSL AWARDS 2026 TOPアーティスト賞受賞。任期は2027年1月1日から12月31日までです。',
+      reasons: { WANIMA: WANIMA_2027_REASON }
     }
   };
 
@@ -343,11 +346,17 @@
     Object.keys(DEFAULT_TOP_ARTIST_TERMS).forEach(year => {
       const base = DEFAULT_TOP_ARTIST_TERMS[year];
       const extra = saved && saved[year] ? saved[year] : {};
+      const extraArtists = Array.isArray(extra.artists) ? extra.artists.filter(Boolean) : null;
+      const inheritDecision = !!(base.artists.length && extraArtists && !extraArtists.length);
+      const decidedAt = Date.parse(base.decidedAt || '');
+      const updatedAt = Date.parse(extra.updatedAt || '');
+      const preferBaseDecision = inheritDecision || (base.artists.length && Number.isFinite(decidedAt) && Number.isFinite(updatedAt) && updatedAt < decidedAt);
       merged[year] = {
         ...base,
         ...extra,
-        artists: Array.isArray(extra.artists) ? extra.artists.filter(Boolean) : base.artists.slice(),
-        reasons: { ...(base.reasons || {}), ...(extra.reasons || {}) }
+        artists: preferBaseDecision ? base.artists.slice() : (extraArtists && extraArtists.length ? extraArtists : base.artists.slice()),
+        note: preferBaseDecision ? base.note : (extra.note === undefined ? base.note : extra.note),
+        reasons: preferBaseDecision ? { ...(extra.reasons || {}), ...(base.reasons || {}) } : { ...(base.reasons || {}), ...(extra.reasons || {}) }
       };
     });
     Object.keys(saved || {}).forEach(year => {
@@ -423,6 +432,7 @@
   return {
     RULE_START_YEAR,
     AWARD_DEFINITIONS,
+    WANIMA_2027_REASON,
     DEFAULT_TOP_ARTIST_TERMS,
     normalize,
     songKey,

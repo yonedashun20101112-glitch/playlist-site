@@ -720,6 +720,9 @@ function musicDnaData(){
   ];
 }
 
+TOP_ARTISTS['2027']=['WANIMA'];
+topArtistYear='2027';
+
 function trackPeriod(row){
   const start=parseDate(row.regDate),rawEnd=row.removedDate==='Active'?new Date():parseDate(row.removedDate),end=rawEnd&&start&&rawEnd>=start?rawEnd:start;
   return{start,end};
@@ -733,6 +736,17 @@ function monthlyResidency(rows){
     while(cursor<=last){monthSongs[cursor.getMonth()].add(key);cursor.setMonth(cursor.getMonth()+1)}
   });
   return monthSongs.map(set=>set.size);
+}
+
+function topArtistFeatureSongs(rows){
+  const unique={};
+  rows.forEach(row=>{
+    const key=songKey(row.title,row.artist);
+    if(!unique[key])unique[key]={title:row.title,artist:row.artist,img:row.img,days:0,count:0,active:false};
+    unique[key].days+=row.days;unique[key].count++;if(row.removedDate==='Active')unique[key].active=true;
+    if((!unique[key].img||unique[key].img==='0')&&row.img&&row.img!=='0')unique[key].img=row.img;
+  });
+  return Object.values(unique).sort((a,b)=>b.days-a.days||b.count-a.count||a.title.localeCompare(b.title,'ja'));
 }
 
 topArtistStats=function(year,artist){
@@ -753,8 +767,9 @@ topArtistStats=function(year,artist){
   Object.keys(unique).forEach(key=>songs.push(unique[key]));
   songs.sort((a,b)=>b.days-a.days||b.count-a.count||a.title.localeCompare(b.title,'ja'));
   months.forEach(month=>month.tracks.sort(sortNewest));
-  const shownMonths=year==='2025'?months.slice(3):months,totalDays=rows.reduce((sum,row)=>sum+row.days,0),active=rows.filter(row=>row.removedDate==='Active').length,repeat=songs.filter(song=>song.count>1).length,first=[...rows].sort(sortOldest)[0],longest=songs[0],peak=shownMonths.slice().sort((a,b)=>b.count-a.count||b.days-a.days)[0];
-  return{year,artist,rows,songs,totalDays,active,repeat,first,longest,months:shownMonths,peak};
+  const shownMonths=year==='2025'?months.slice(3):months,totalDays=rows.reduce((sum,row)=>sum+row.days,0),active=rows.filter(row=>row.removedDate==='Active').length,repeat=songs.filter(song=>song.count>1).length,first=[...rows].sort(sortOldest)[0],preTerm=numericYear>new Date().getFullYear()&&!rows.length;
+  const featuredSongs=preTerm?topArtistFeatureSongs(tracks.filter(row=>norm(row.artist)===norm(artist))):songs,longest=featuredSongs[0],peak=shownMonths.slice().sort((a,b)=>b.count-a.count||b.days-a.days)[0];
+  return{year,artist,rows,songs,featuredSongs,totalDays,active,repeat,first,longest,months:shownMonths,peak,preTerm};
 };
 
 const topMonthHtmlByResidency=topMonthHtml;
@@ -1225,6 +1240,12 @@ function installDsl2027Styles(){
     .award-kpi{border-left:2px solid rgba(34,211,238,.65);background:rgba(2,6,23,.26);padding:8px 9px}
     .award-kpi span{display:block;color:#64748b;font-size:8px;font-weight:900}
     .award-kpi b{display:block;margin-top:3px;font-family:'Orbitron',sans-serif;font-size:16px}
+    .award-reason-preview{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.7}
+    .award-reason-panel{margin-top:9px;border-top:1px solid rgba(251,191,36,.18);padding-top:8px;color:#cbd5e1}
+    .award-reason-panel summary{display:flex;align-items:center;gap:6px;width:max-content;max-width:100%;cursor:pointer;color:#fde68a;font-size:9px;font-weight:900;list-style:none}
+    .award-reason-panel summary::-webkit-details-marker{display:none}
+    .award-reason-panel p{margin-top:9px;color:#cbd5e1;font-size:10px;line-height:1.9}
+    .award-preterm{display:flex;align-items:center;gap:7px;margin-top:10px;border-left:2px solid #22d3ee;background:rgba(34,211,238,.07);padding:8px;color:#bae6fd;font-size:9px;font-weight:800;line-height:1.55}
     .award-chart{padding:2px 0}
     .award-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;align-items:end;min-height:148px}
     .award-bar{display:grid;grid-template-rows:1fr auto auto;gap:4px;min-height:138px;text-align:center}
@@ -1564,9 +1585,20 @@ renderTopArtists=function(){
   const people=artists.map(artist=>'<button class="btn award-person '+(artist===topArtistFocus?'active':'')+'" data-top-artist="'+esc(artist)+'">'+esc(artist)+'</button>').join('');
   const metrics=[['days','在籍日数'],['songs','曲数'],['records','登録回数']].map(item=>'<button class="btn award-metric '+(item[0]===topArtistMetric?'active':'')+'" data-top-metric="'+item[0]+'">'+item[1]+'</button>').join('');
   const bars=series.map(item=>'<div class="award-bar" title="'+item.month+'月 '+item[topArtistMetric]+meta.unit+'"><div class="award-bar-track"><i style="height:'+Math.max(item[topArtistMetric]?8:2,Math.round(item[topArtistMetric]/max*100))+'%"></i></div><b>'+item[topArtistMetric]+'</b><span>'+item.month+'月</span></div>').join('');
-  const songs=stat.songs.slice(0,4).map(song=>'<button class="btn award-song" data-song-title="'+esc(song.title)+'" data-song-artist="'+esc(song.artist)+'">'+cover(song.img)+'<span class="min-w-0"><b class="block text-[10px] truncate">'+esc(song.title)+'</b><span class="block text-[8px] text-zinc-500 truncate mt-1">'+durationLabel(song.days)+(song.count>1?' / '+song.count+'回':'')+'</span></span></button>').join('');
+  const displaySongs=stat.featuredSongs||stat.songs,songs=displaySongs.slice(0,4).map(song=>'<button class="btn award-song" data-song-title="'+esc(song.title)+'" data-song-artist="'+esc(song.artist)+'">'+cover(song.img)+'<span class="min-w-0"><b class="block text-[10px] truncate">'+esc(song.title)+'</b><span class="block text-[8px] text-zinc-500 truncate mt-1">'+durationLabel(song.days)+(song.count>1?' / '+song.count+'回':'')+'</span></span></button>').join('');
   const coverHtml=stat.longest&&stat.longest.img&&stat.longest.img!=='0'?'<img src="'+esc(stat.longest.img)+'" alt="'+esc(stat.longest.title)+'">':'<div class="no-poster w-full h-full"><i class="fa-solid fa-music"></i></div>';
   box.innerHTML='<div class="award-shell"><header class="award-head"><div><p class="text-[9px] text-amber-300 font-black">年間TOPアーティスト</p><h3>'+topArtistYear+'年度の主役</h3></div><div class="award-years">'+yearButtons+'</div></header><div class="award-people">'+people+'</div><section class="award-focus"><div class="min-w-0"><p class="text-[9px] text-cyan-300 font-black">受賞アーティスト</p><h4 class="award-name mt-2">'+esc(stat.artist)+'</h4><p class="text-[10px] text-zinc-400 mt-3">'+topArtistLead(stat,artists.length,Math.max(0,artists.indexOf(topArtistFocus)))+'</p><div class="award-kpis"><div class="award-kpi"><span>総在籍</span><b>'+stat.totalDays+'日</b></div><div class="award-kpi"><span>曲数</span><b>'+stat.songs.length+'</b></div><div class="award-kpi"><span>再登録曲</span><b>'+stat.repeat+'</b></div><div class="award-kpi"><span>Active</span><b>'+stat.active+'</b></div></div></div><div class="award-cover">'+coverHtml+'</div></section><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div class="award-metrics">'+metrics+'</div><span class="text-[8px] text-zinc-600">'+meta.label+'で月別表示</span></div><section class="award-chart"><div class="award-bars">'+bars+'</div></section><div><div class="flex items-center justify-between mb-2"><p class="text-[10px] text-zinc-400 font-black">代表曲</p><button class="btn text-[9px] text-amber-200" data-artist-filter="'+esc(stat.artist)+'">履歴を見る <i class="fa-solid fa-arrow-right ml-1"></i></button></div><div class="award-songs">'+(songs||'<p class="text-xs text-zinc-500">代表曲データはありません。</p>')+'</div></div></div>';
+  const lead=box.querySelector('.award-focus .min-w-0>p.text-zinc-400');
+  if(lead){
+    lead.classList.add('award-reason-preview');
+    const details=document.createElement('details');details.className='award-reason-panel';details.innerHTML='<summary><i class="fa-solid fa-file-lines"></i>選出理由全文</summary><p></p>';details.querySelector('p').textContent=lead.textContent;lead.insertAdjacentElement('afterend',details);
+  }
+  if(stat.preTerm){
+    const focus=box.querySelector('.award-focus .min-w-0'),label=focus&&focus.querySelector('p:first-child'),kpis=focus&&focus.querySelector('.award-kpis'),currentActive=tracks.filter(row=>norm(row.artist)===norm(stat.artist)&&row.removedDate==='Active').length;
+    if(label)label.textContent='2027年度 就任決定';
+    if(focus){const notice=document.createElement('p');notice.className='award-preterm';notice.innerHTML='<i class="fa-solid fa-hourglass-start"></i><span>任期は2027年1月1日開始。代表曲と選出理由は過去のDataBank実績をもとに表示しています。'+(currentActive?'現在、WANIMAの登録中楽曲は'+currentActive+'曲です。':'任期開始までにWANIMAの楽曲を一曲以上登録してください。')+'</span>';focus.insertBefore(notice,kpis)}
+    if(kpis)kpis.innerHTML='<div class="award-kpi"><span>任期</span><b>1/1開始</b></div><div class="award-kpi"><span>過去登録</span><b>'+tracks.filter(row=>norm(row.artist)===norm(stat.artist)).length+'回</b></div><div class="award-kpi"><span>記録曲</span><b>'+displaySongs.length+'曲</b></div><div class="award-kpi"><span>継続規定</span><b>適用</b></div>';
+  }
 };
 
 function monthlyArtistLeaders(){
@@ -1749,8 +1781,8 @@ function renderModalReunionSignal(title,artist){
 const openModalWithReunionSignal=openModal;
 openModal=function(title,artist){openModalWithReunionSignal(title,artist);renderModalReunionSignal(title,artist)};
 </script>
-<script src="awards-engine.js?v=20261203-identity"></script>
-<script src="awards-page.js?v=20261201-awards"></script>
+<script src="awards-engine.js?v=20261218-wanima"></script>
+<script src="awards-page.js?v=20261218-wanima"></script>
 <script src="spotify-playlists.js?v=20261130-playlist-api"></script>
 <script src="streaming-services.js?v=20261203-identity"></script>
 <script src="data-sync.js?v=20261203-admin-access"></script>
