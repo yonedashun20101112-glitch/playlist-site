@@ -17,9 +17,14 @@ assert.equal(result.objectiveResults.longest_song.metric, '181日間');
 assert.equal(result.objectiveResults.longest_artist.recipient, 'Artist Alpha');
 assert.equal(result.objectiveResults.most_registered_song.recipient, 'Repeat Song');
 assert.equal(result.objectiveResults.most_registered_song.metric, '2回');
+assert.equal(result.objectiveResults.most_registered_artist.recipient, 'Artist Beta');
 assert.equal(result.objectiveResults.rookie.recipient, 'Artist New');
 assert.equal(result.objectiveResults.comeback.recipient, 'Repeat Song');
 assert.equal(result.objectiveResults.long_seller.recipient, 'Legacy Song');
+assert.equal(result.objectiveResults.song_of_year.recipient, 'Legacy Song');
+assert.equal(result.objectiveResults.discovery.recipient, 'Legacy Song');
+assert.equal(awards.AWARD_DEFINITIONS.filter(item => item.type === 'objective').length, 9);
+assert.equal(awards.AWARD_DEFINITIONS.filter(item => item.type === 'subjective').length, 0);
 
 const aliasResult = awards.calculateAwards([
   { year: '2025', title: '群青謳歌', artist: 'Eve', regDate: '2025/11/08', removedDate: '2025/12/31', spotifyTrackId: '1eb9Vvbbk2OgI0CbyMmBkw' },
@@ -32,15 +37,17 @@ assert.equal(aliasResult.objectiveResults.longest_song.recipient, '群青讃歌'
 const reason = awards.topArtistSelectionReason(tracks, 2025, 'Artist Alpha');
 assert.ok(reason.includes('1曲'));
 assert.ok(reason.includes('181日間'));
-assert.ok(reason.includes('個人的評価はDataBankから推測せず'));
+assert.ok(reason.includes('過去の接点を確認する参考情報'));
+assert.ok(reason.includes('次の一年に意識して聴き'));
 
 const defaultTerms = awards.mergeTopArtistTerms({});
 assert.deepEqual(defaultTerms['2025'].artists, ['YOASOBI', 'back number']);
 assert.deepEqual(defaultTerms['2026'].artists, ['Mr.Children']);
 assert.deepEqual(defaultTerms['2027'].artists, ['WANIMA']);
 assert.equal(defaultTerms['2027'].ruleApplies, true);
-assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('2025年に「ともに」が二度登録'));
-assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('数値上の首位を根拠とした選出ではありません'));
+assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('2026年度に最も多く聴いたアーティストを表彰するものではありません'));
+assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('これから聴く対象'));
+assert.ok(defaultTerms['2027'].reasons.WANIMA.includes('合計24日間'));
 assert.ok(defaultTerms['2027'].reasons.WANIMA.length > 500);
 
 const legacyPendingTerms = awards.mergeTopArtistTerms({
@@ -49,12 +56,17 @@ const legacyPendingTerms = awards.mergeTopArtistTerms({
 assert.deepEqual(legacyPendingTerms['2027'].artists, ['WANIMA']);
 assert.equal(legacyPendingTerms['2027'].note, defaultTerms['2027'].note);
 
+const legacyReasonTerms = awards.mergeTopArtistTerms({
+  '2027': { year: 2027, artists: ['WANIMA'], reasons: { WANIMA: '旧制度の選出理由' } }
+});
+assert.equal(legacyReasonTerms['2027'].reasons.WANIMA, defaultTerms['2027'].reasons.WANIMA);
+
 const staleCandidateTerms = awards.mergeTopArtistTerms({
   '2027': { year: 2027, artists: ['旧候補'], updatedAt: '2026-12-10T00:00:00+09:00', reasons: { '旧候補': '旧理由' } }
 });
 assert.deepEqual(staleCandidateTerms['2027'].artists, ['WANIMA']);
 const correctedTerms = awards.mergeTopArtistTerms({
-  '2027': { year: 2027, artists: ['訂正候補'], updatedAt: '2026-12-19T00:00:00+09:00', reasons: { '訂正候補': '訂正理由' } }
+  '2027': { year: 2027, artists: ['訂正候補'], updatedAt: '2026-12-23T00:00:00+09:00', reasons: { '訂正候補': '訂正理由' } }
 });
 assert.deepEqual(correctedTerms['2027'].artists, ['訂正候補']);
 

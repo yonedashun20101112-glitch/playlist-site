@@ -83,12 +83,26 @@ async function main() {
   await capture('awards-public-desktop');
 
   const wanimaAward = JSON.parse((await evaluate(`JSON.stringify((()=>{document.querySelector('[data-awards-year="2026"]')?.click();const crown=document.querySelector('.awards-crown');return {winner:crown?.querySelector('strong')?.textContent||'',metric:crown?.querySelector('.awards-metric')?.textContent||'',reasonLength:crown?.querySelector('.awards-reason')?.textContent.length||0,status:document.querySelector('.awards-status')?.textContent||''}})())`)).result.result.value);
-  if (wanimaAward.winner !== 'WANIMA' || !wanimaAward.metric.includes('2027年度') || wanimaAward.reasonLength < 500 || !wanimaAward.status.includes('TOPアーティスト決定')) {
+  if (wanimaAward.winner !== 'WANIMA' || !wanimaAward.metric.includes('2027年度') || wanimaAward.reasonLength < 500 || !wanimaAward.status.includes('次年度方針決定')) {
     throw new Error('WANIMA award announcement is incorrect: ' + JSON.stringify(wanimaAward));
   }
 
+  await evaluate(`switchScene('table')`);
+  const archiveMonth = JSON.parse((await evaluate(`JSON.stringify((()=>{const select=document.getElementById('archiveMonthSelect'),before=select?.value||'';document.querySelector('[data-month-step="1"]')?.click();const after=document.getElementById('archiveMonthSelect')?.value||'';return {exists:!!select,options:select?.options.length||0,before,after,slider:!!document.getElementById('monthOrbit'),overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
+  if (!archiveMonth.exists || archiveMonth.options < 2 || archiveMonth.before !== 'all' || archiveMonth.after === 'all' || archiveMonth.slider || archiveMonth.overflow) {
+    throw new Error('Data Archive month picker is incorrect: ' + JSON.stringify(archiveMonth));
+  }
+  await evaluate(`switchScene('awards')`);
+
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
   await new Promise(resolve => setTimeout(resolve, 150));
+  await evaluate(`switchScene('table')`);
+  const archiveMobile = JSON.parse((await evaluate(`JSON.stringify((()=>{const picker=document.querySelector('.archive-month-picker'),select=document.getElementById('archiveMonthSelect'),prev=document.querySelector('[data-month-step="-1"]'),next=document.querySelector('[data-month-step="1"]'),heading=document.querySelector('#monthlyStats h4')?.textContent||'';return {pickerWidth:picker?.getBoundingClientRect().width||0,selectHeight:select?.getBoundingClientRect().height||0,prevWidth:prev?.getBoundingClientRect().width||0,nextWidth:next?.getBoundingClientRect().width||0,heading,viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
+  if (archiveMobile.pickerWidth > archiveMobile.viewport || archiveMobile.selectHeight < 34 || archiveMobile.prevWidth < 40 || archiveMobile.nextWidth < 40 || archiveMobile.heading.includes('全年度年') || archiveMobile.overflow) {
+    throw new Error('Data Archive mobile month picker is incorrect: ' + JSON.stringify(archiveMobile));
+  }
+  await capture('data-archive-mobile');
+  await evaluate(`switchScene('awards')`);
   const publicMobile = JSON.parse((await evaluate(`JSON.stringify((()=>{const tab=document.getElementById('tab-awards'),hero=document.querySelector('.awards-crown'),tile=document.querySelector('.award-tile');return {tabHeight:tab?.getBoundingClientRect().height,heroWidth:hero?.getBoundingClientRect().width,tileWidth:tile?.getBoundingClientRect().width,viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
   if (publicMobile.tabHeight < 40 || publicMobile.heroWidth > publicMobile.viewport + 1 || publicMobile.tileWidth >= publicMobile.viewport || publicMobile.overflow) {
     throw new Error('Public DSL Awards mobile UI is incorrect: ' + JSON.stringify(publicMobile));
@@ -108,13 +122,10 @@ async function main() {
   await new Promise(resolve => setTimeout(resolve, 3200));
   await evaluate(`document.querySelector('[data-view="awards"]')?.click()`);
   await new Promise(resolve => setTimeout(resolve, 150));
-  const adminDesktop = JSON.parse((await evaluate(`JSON.stringify((()=>{const view=document.getElementById('view-awards'),termArtist=document.getElementById('awardsTermArtists')?.value||'',termReason=document.querySelector('[data-term-reason="WANIMA"]')?.value||'';return {active:view?.classList.contains('active'),objective:document.querySelectorAll('.admin-award-row').length,editors:document.querySelectorAll('.subjective-editor').length,candidates:document.querySelectorAll('.admin-candidate-group').length,termArtist,termReasonLength:termReason.length,finalDisabled:document.getElementById('awardsFinalize')?.disabled,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
-  if (!adminDesktop.active || adminDesktop.objective !== 6 || adminDesktop.editors !== 4 || adminDesktop.candidates !== 3 || adminDesktop.termArtist !== 'WANIMA' || adminDesktop.termReasonLength < 500 || !adminDesktop.finalDisabled || adminDesktop.overflow) {
+  const adminDesktop = JSON.parse((await evaluate(`JSON.stringify((()=>{const view=document.getElementById('view-awards'),termArtist=document.getElementById('awardsTermArtists')?.value||'',termReason=document.querySelector('[data-term-reason="WANIMA"]')?.value||'';return {active:view?.classList.contains('active'),objective:document.querySelectorAll('.admin-award-row').length,editors:document.querySelectorAll('.subjective-editor').length,candidates:document.querySelectorAll('.admin-candidate-group').length,manualControls:document.querySelectorAll('#awardsSaveDraft,#awardsPublish,#awardsCorrect,#awardsFinalize').length,termArtist,termReasonLength:termReason.length,overflow:document.documentElement.scrollWidth>innerWidth}})())`)).result.result.value);
+  if (!adminDesktop.active || adminDesktop.objective !== 9 || adminDesktop.editors !== 0 || adminDesktop.candidates !== 0 || adminDesktop.manualControls !== 0 || adminDesktop.termArtist !== 'WANIMA' || adminDesktop.termReasonLength < 500 || adminDesktop.overflow) {
     throw new Error('Admin DSL Awards desktop UI is incorrect: ' + JSON.stringify(adminDesktop));
   }
-
-  const draftPreserved = (await evaluate(`(()=>{const input=document.querySelector('[data-subjective="top_artist"] [data-award-field="recipient"]');input.value='編集中の候補';input.dispatchEvent(new Event('input',{bubbles:true}));window.dispatchEvent(new CustomEvent('dsl-admin-data',{detail:{tracks:[]}}));return input.value})()`)).result.result.value;
-  if (draftPreserved !== '編集中の候補') throw new Error('Background refresh overwrote the award draft');
 
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
   await new Promise(resolve => setTimeout(resolve, 150));
@@ -138,6 +149,8 @@ async function main() {
   if (badView || badField || !adminMobileViews.modal.visible || adminMobileViews.modal.left < -1 || adminMobileViews.modal.right > 391 || adminMobileViews.modal.overflow > 1) {
     throw new Error('Admin mobile views exceed the viewport: ' + JSON.stringify(adminMobileViews));
   }
+  await evaluate(`(()=>{document.getElementById('modalClose')?.click();document.querySelector('.mobile-nav [data-view="awards"]')?.click()})()`);
+  await new Promise(resolve => setTimeout(resolve, 150));
   await capture('awards-admin-mobile');
 
   console.log('DSL Awards UI tests passed');

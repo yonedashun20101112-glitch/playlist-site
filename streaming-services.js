@@ -754,10 +754,11 @@
       const endDisclosure = document.createElement('details');
       endDisclosure.id = 'registrationEndDisclosure';
       endDisclosure.className = 'registration-disclosure registration-end-disclosure';
-      endDisclosure.innerHTML = '<summary><span><i class="fa-solid fa-stop"></i>登録終了も行う</span><small>任意</small></summary><div id="registrationEndBody" class="registration-disclosure-body"></div>';
+      endDisclosure.innerHTML = '<summary><span><i class="fa-solid fa-stop"></i>登録終了も行う</span><small id="registrationEndSelectionCount">未選択</small></summary><div id="registrationEndBody" class="registration-disclosure-body"></div>';
       outBlock.parentElement.insertBefore(endDisclosure, outBlock);
       endDisclosure.querySelector('#registrationEndBody').appendChild(outBlock);
       endDisclosure.addEventListener('toggle', () => requestAnimationFrame(refreshFormHeight));
+      out.addEventListener('change', updateEndSelectionCount);
     }
     advanced.addEventListener('toggle', () => requestAnimationFrame(refreshFormHeight));
     input.addEventListener('input', updateLinkStatus);
@@ -782,18 +783,23 @@
 
   async function endSelectedInlineTracks() {
     const year = $('inputYear').value;
-    const selected = [...$('inputOut').selectedOptions].map(option => option.value).filter(Boolean);
+    const selected = selectedEndOptions();
     if (!selected.length) return alert('登録終了にする曲を選択してください。');
     const selectedTracks = [];
-    const rows = selected.map(value => {
-      const parts = value.split('|||');
+    const seenRows = new Set();
+    const rows = selected.map(option => {
+      const parts = option.value.split('|||');
       const title = parts[0] || '';
       const artist = parts.slice(1).join('|||');
-      const track = tracks.find(item => item.year === year && item.removedDate === 'Active' && songKey(item.title, item.artist) === songKey(title, artist));
+      const sourceIndex = Number(option.dataset.row);
+      const track = tracks.find(item => item.year === year && item.removedDate === 'Active' && Number(item.sourceIndex) === sourceIndex) ||
+        tracks.find(item => item.year === year && item.removedDate === 'Active' && songKey(item.title, item.artist) === songKey(title, artist) && !seenRows.has(Number(item.sourceIndex)));
+      if (track && seenRows.has(Number(track.sourceIndex))) return null;
+      if (track) seenRows.add(Number(track.sourceIndex));
       if (track) selectedTracks.push(track);
       return track ? { year, row: track.sourceIndex, title: track.title, artist: track.artist } : null;
     }).filter(Boolean);
-    if (!rows.length) return alert('対象曲の最新行を確認できませんでした。データを更新してください。');
+    if (rows.length !== selected.length) return alert(selected.length + '曲のうち終了対象を特定できない項目があります。データを更新して選び直してください。');
     const awards = window.DSL_AWARDS_ENGINE;
     const term = awards && awards.topTermForYear(window.DSL_AWARDS_STATE || {}, new Date().getFullYear());
     if (awards && term && term.ruleApplies && term.artists && term.artists.length) {
@@ -804,7 +810,6 @@
       if (removesTermArtist && !remains && !confirm(term.year + '年度の年間TOPアーティスト規定では「' + term.artists.join(' / ') + '」の曲を常時1曲以上登録する必要があります。選択曲を終了すると在籍曲が0曲になります。\n\n規定を確認したうえで終了しますか？')) return;
     }
     const button = $('inlineEndTracksButton');
-    const original = button.textContent;
     button.disabled = true;
     button.textContent = '終了処理中...';
     try {
@@ -820,12 +825,16 @@
       if (!(result.updated || []).length) throw new Error('対象曲は既に変更されています。最新データを取得してください。');
       [...$('inputOut').options].forEach(option => { option.selected = false; });
       await init({ force: true, reason: 'inline-end' });
-      alert(result.updated.length + '曲を登録終了にしました。');
+      const updatedCount = (result.updated || []).length;
+      updateEndSelectionCount();
+      alert(updatedCount === rows.length
+        ? updatedCount + '曲を登録終了にしました。'
+        : rows.length + '曲中' + updatedCount + '曲を登録終了にしました。残りは最新データを確認してください。');
     } catch (error) {
       alert('登録終了に失敗しました。\n詳細: ' + error.message);
     } finally {
       button.disabled = false;
-      button.textContent = original;
+      updateEndSelectionCount();
     }
   }
 
@@ -839,7 +848,50 @@
     button.onclick = endSelectedInlineTracks;
     const host = $('registrationEndBody') || $('songSubmit').parentElement;
     host.appendChild(button);
+    decorateEndTrackOptions();
     refreshFormHeight();
+  }
+
+  function selectedEndOptions() {
+    const out = $('inputOut');
+    return out ? [...out.selectedOptions].filter(option => !option.disabled && option.value) : [];
+  }
+
+  function updateEndSelectionCount() {
+    const count = selectedEndOptions().length;
+    const label = $('registrationEndSelectionCount');
+    const button = $('inlineEndTracksButton');
+    if (label) label.textContent = count ? count + '曲選択中' : '未選択';
+    if (button && !button.disabled) button.innerHTML = '<i class="fa-solid fa-stop"></i>' + (count ? count + '曲を登録終了' : '選択曲を登録終了');
+  }
+
+  function decorateEndTrackOptions() {
+    const out = $('inputOut');
+    if (!out) return;
+    const year = $('inputYear') && $('inputYear').value;
+    const active = tracks.filter(item => item.year === year && item.removedDate === 'Active');
+    const duplicateCounts = new Map();
+    active.forEach(item => {
+      const key = songKey(item.title, item.artist);
+      duplicateCounts.set(key, (duplicateCounts.get(key) || 0) + 1);
+    });
+    [...out.options].filter(option => !option.disabled).forEach((option, index) => {
+      const track = active[index];
+      if (!track) return;
+      option.dataset.row = String(track.sourceIndex);
+      if ((duplicateCounts.get(songKey(track.title, track.artist)) || 0) > 1) {
+        option.textContent = '終了: ' + track.title + ' / ' + track.artist + '（登録 ' + (track.rawReg || '--') + '）';
+      }
+    });
+    updateEndSelectionCount();
+  }
+
+  const updateOutWithRowIdentity = typeof window.updateOut === 'function' ? window.updateOut : null;
+  if (updateOutWithRowIdentity) {
+    window.updateOut = function () {
+      updateOutWithRowIdentity();
+      decorateEndTrackOptions();
+    };
   }
 
   window.DSL_SET_INLINE_ADMIN_ACCESS = function (enabled) {

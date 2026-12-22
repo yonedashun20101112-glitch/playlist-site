@@ -8,19 +8,19 @@
 
   const RULE_START_YEAR = 2027;
   const AWARD_DEFINITIONS = [
-    { id: 'top_artist', label: 'TOPアーティスト賞', shortLabel: '最高賞', type: 'subjective', icon: 'fa-crown', criteria: '登録日数・登録曲数・過年度実績・年間を通じた安定性・個人的評価を候補資料とし、管理者が最終決定します。受賞者は翌年度の年間TOPアーティストになります。' },
+    { id: 'top_artist', label: '次年度TOPアーティスト', shortLabel: '年間方針', type: 'selection', icon: 'fa-crown', criteria: '前年の成績を表彰する制度ではありません。次の一年に意識して聴き、楽曲を深く発見する対象を管理者が選びます。選出年度の1月1日から12月31日まで年間TOPアーティストを務めます。' },
     { id: 'longest_song', label: '最長登録楽曲賞', shortLabel: '楽曲在籍日数', type: 'objective', icon: 'fa-hourglass-half', criteria: '対象年に在籍した日数を同一曲ごとに合算し、最も長い曲を選出します。年をまたぐ登録は対象年内の日数だけを数えます。' },
     { id: 'longest_artist', label: '最長登録アーティスト賞', shortLabel: 'アーティスト在籍日数', type: 'objective', icon: 'fa-user-clock', criteria: '対象年に在籍した全楽曲の日数をアーティストごとに合算し、最も長いアーティストを選出します。' },
     { id: 'most_registered_song', label: '最多登録楽曲賞', shortLabel: '登録回数', type: 'objective', icon: 'fa-repeat', criteria: '対象年に新しく登録された回数を同一曲ごとに集計し、最も多く選び直された曲を選出します。' },
+    { id: 'most_registered_artist', label: '最多登録アーティスト賞', shortLabel: '登録回数', type: 'objective', icon: 'fa-layer-group', criteria: '対象年の登録回数をアーティストごとに集計し、最も多くプレイリストへ迎えたアーティストを選出します。同じ曲の再登録も一回として数えます。' },
     { id: 'rookie', label: '新人王', shortLabel: '初登場アーティスト', type: 'objective', icon: 'fa-seedling', criteria: 'DataBank上で対象年に初登場したアーティストのうち、その年の合計在籍日数が最も長いアーティストを選出します。' },
     { id: 'comeback', label: 'カムバック賞', shortLabel: '再登録までの空白', type: 'objective', icon: 'fa-arrow-rotate-left', criteria: '過去に終了した曲が対象年に再登録された事例から、前回終了後の空白期間が最も長い曲を選出します。' },
     { id: 'long_seller', label: 'ロングセラー賞', shortLabel: '1回の連続在籍', type: 'objective', icon: 'fa-road', criteria: '対象年内の1回の登録期間で、途切れずに在籍した日数が最も長い曲を選出します。複数回分は合算しません。' },
-    { id: 'song_of_year', label: '年間最優秀楽曲賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-star', criteria: '在籍日数、再登録、年間を象徴した度合い、個人的評価を踏まえて管理者が選定します。自動集計だけでは確定しません。' },
-    { id: 'distinguished', label: '特別功労賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-medal', criteria: '年間の運用や記憶に特別な貢献があった楽曲・アーティスト・出来事を管理者が理由とともに選定します。' },
-    { id: 'discovery', label: '最優秀発掘賞', shortLabel: '管理者選定', type: 'subjective', icon: 'fa-gem', criteria: '対象年に初めて登録した曲を中心に、新しい発見として特に大きかった一曲を管理者が選定します。' }
+    { id: 'song_of_year', label: '年間総合楽曲賞', shortLabel: '総合スコア', type: 'objective', icon: 'fa-star', criteria: '対象年の在籍1日を1点、2回目以降の再登録を1回14点、在籍した月を1か月3点として合算し、年間を広く支えた曲を選出します。' },
+    { id: 'discovery', label: '最優秀発掘賞', shortLabel: '初登場楽曲', type: 'objective', icon: 'fa-gem', criteria: 'DataBank全履歴で対象年に初めて登場した曲のうち、その年の合計在籍日数が最も長い曲を選出します。' }
   ];
 
-  const WANIMA_2027_REASON = '2027年度の年間TOPアーティストにはWANIMAを選出します。DataBankでは、2025年に「ともに」が二度登録され、同じ一曲へ時間を置いて戻る記録が残りました。2026年には「シグナル」と「あの日、あの場所」がそれぞれ12日間、合計24日間在籍し、4月・7月・8月の記録に登場しています。前年に一曲を繰り返し選び直した実績から、翌年には異なる二曲へ選曲が広がった流れは、単一曲の一時的な勢いだけではなく、年度をまたいで聴き直したくなる持続性と、WANIMAの楽曲を別の角度から掘り下げる余地の両方を示すものです。一方で、単純な在籍日数や登録曲数において2026年の最多だったわけではないため、数値上の首位を根拠とした選出ではありません。DSLのTOPアーティスト賞は、登録日数・登録曲数・過年度実績・年間の安定性に加え、次の一年の音楽体験を託したいという管理者の個人的評価を含む最高賞です。2025年から2026年へ記録が受け継がれ、再訪と新しい選曲の双方が確認できたこと、そして75分プレイリストに年間を通して楽曲を置くことで、まだ記録に現れていない魅力まで継続的に発見できると判断したことを重視しました。以上を踏まえ、WANIMAを2027年度年間TOPアーティストに決定します。任期は2027年1月1日から12月31日までとし、同年度から始まる年間継続規定の対象として、75分プレイリストにはWANIMAの楽曲を常時一曲以上在籍させます。';
+  const WANIMA_2027_REASON = '2027年度の年間TOPアーティストにはWANIMAを選出します。この選出は、2026年度に最も多く聴いたアーティストを表彰するものではありません。DSLの年間TOPアーティストは、次の一年に意識して聴き、これまで十分に記録できていない楽曲や魅力を掘り下げるための年間方針です。DataBank上の2026年のWANIMAは「シグナル」と「あの日、あの場所」の2曲で、いずれも12日間、合計24日間の在籍にとどまっています。したがって、登録日数や登録曲数の順位を根拠にWANIMAを選んだわけではありません。むしろ記録がまだ限られているからこそ、2027年には聴く機会を意図的に増やし、既に知っている曲への再訪と、まだDataBankに現れていない曲の発見を一年を通して積み重ねる余地が大きいと判断しました。75分プレイリストに常時一曲以上を置く規定は、人気や実績を証明するためではなく、その日の気分だけで終わらせず、季節や生活の変化の中でWANIMAの曲を継続して聴き直すための仕組みです。どの曲が長く残るのか、別の時期に再び選びたくなる曲があるのか、これまで触れていない曲が新しい定番になるのかを、2027年の実際の登録履歴によって確かめていきます。過去の少ない記録から将来の結果を決めつけることはせず、年末には一年間で新たに蓄積されたDataBankをもとに、この選出によって聴き方がどう広がったかを振り返ります。以上のように、WANIMAは2026年度の成績上位者としてではなく、2027年度にこれから聴く対象、今後の音楽体験を広げる中心として選出しました。任期は2027年1月1日から12月31日までとし、75分プレイリストにはWANIMAの楽曲を常時一曲以上在籍させます。';
 
   const DEFAULT_TOP_ARTIST_TERMS = {
     '2025': {
@@ -47,8 +47,8 @@
       retroactive: false,
       ruleApplies: true,
       sourceAwardYear: 2026,
-      decidedAt: '2026-12-18T00:00:00+09:00',
-      note: 'DSL AWARDS 2026 TOPアーティスト賞受賞。任期は2027年1月1日から12月31日までです。',
+      decidedAt: '2026-12-22T00:00:00+09:00',
+      note: '2027年度にこれから聴く年間方針として選出。任期は2027年1月1日から12月31日までです。',
       reasons: { WANIMA: WANIMA_2027_REASON }
     }
   };
@@ -211,7 +211,14 @@
     const bySongDays = songs.map(song => ({ recipient: song.title, value: song.days, secondary: song.registrations, song })).sort(sortMetric);
     const byArtistDays = artists.map(artist => ({ recipient: artist.artist, value: artist.days, secondary: artist.songs.size, artist })).sort(sortMetric);
     const byRegistrations = songs.filter(song => song.registrations).map(song => ({ recipient: song.title, value: song.registrations, secondary: song.days, song })).sort(sortMetric);
+    const byArtistRegistrations = artists.filter(artist => artist.registrations).map(artist => ({ recipient: artist.artist, value: artist.registrations, secondary: artist.days, artist })).sort(sortMetric);
     const byRun = songs.map(song => ({ recipient: song.title, value: song.longestRun, secondary: song.days, song })).sort(sortMetric);
+    const byAnnualScore = songs.map(song => ({
+      recipient: song.title,
+      value: song.days + Math.max(0, song.registrations - 1) * 14 + song.months.size * 3,
+      secondary: song.days,
+      song
+    })).sort(sortMetric);
     const rookieArtists = artists.filter(artist => firstArtistYear.get(normalize(artist.artist)) === targetYear).map(artist => ({ recipient: artist.artist, value: artist.days, secondary: artist.songs.size, artist })).sort(sortMetric);
     const comebacks = [];
 
@@ -260,6 +267,13 @@
       metric: mostRegistered.value + '回', reason: targetYear + '年に' + mostRegistered.value + '回登録され、同一年で最も多く選び直されました。',
       relatedSongs: [relatedSong(mostRegistered.song, mostRegistered.song.days)], objective: true
     } : missingResult('most_registered_song', '対象年に登録された曲がありません。');
+
+    const mostRegisteredArtist = byArtistRegistrations[0];
+    objectiveResults.most_registered_artist = mostRegisteredArtist ? {
+      id: 'most_registered_artist', label: '最多登録アーティスト賞', recipient: mostRegisteredArtist.artist.artist, recipientType: 'artist',
+      metric: mostRegisteredArtist.value + '回', reason: targetYear + '年に合計' + mostRegisteredArtist.value + '回登録され、アーティスト別の登録回数で首位となりました。',
+      relatedSongs: [...mostRegisteredArtist.artist.songs.values()].sort((a, b) => b.registrations - a.registrations || b.days - a.days).slice(0, 3).map(song => relatedSong(song, song.days)), objective: true
+    } : missingResult('most_registered_artist', '対象年に登録されたアーティストがいません。');
 
     const rookie = rookieArtists[0];
     objectiveResults.rookie = rookie ? {
@@ -316,6 +330,21 @@
       recipient: song.title, title: song.title, artist: song.artist, days: song.days, img: song.img
     }));
 
+    const annualSong = byAnnualScore[0];
+    objectiveResults.song_of_year = annualSong ? {
+      id: 'song_of_year', label: '年間総合楽曲賞', recipient: annualSong.song.title, recipientType: 'song', artist: annualSong.song.artist,
+      metric: annualSong.value + 'pt',
+      reason: targetYear + '年の在籍' + annualSong.song.days + '日間、登録' + annualSong.song.registrations + '回、登場' + annualSong.song.months.size + 'か月を公開基準で換算し、総合' + annualSong.value + '点で首位となりました。',
+      relatedSongs: [relatedSong(annualSong.song, annualSong.song.days)], objective: true
+    } : missingResult('song_of_year');
+
+    const discovery = discoveryCandidates[0];
+    objectiveResults.discovery = discovery ? {
+      id: 'discovery', label: '最優秀発掘賞', recipient: discovery.title, recipientType: 'song', artist: discovery.artist,
+      metric: discovery.days + '日間', reason: 'DataBank全履歴で' + targetYear + '年に初登場した曲のうち、同年の在籍が最長の' + discovery.days + '日間となりました。',
+      relatedSongs: [relatedSong(discovery, discovery.days)], objective: true
+    } : missingResult('discovery', 'この年に初登場した曲がありません。');
+
     return {
       year: targetYear,
       calculatedAt: now.toISOString(),
@@ -330,7 +359,7 @@
     const calculated = calculateAwards(rows, year);
     const candidate = calculated.candidates.topArtist.find(item => normalize(item.artist) === normalize(artistName));
     if (!candidate) {
-      return year + '年のDataBankでは、' + artistName + 'の数値根拠を確認できませんでした。選出自体は登録済みですが、事実に基づく理由は管理画面から補足してください。';
+      return year + '年のDataBankでは、' + artistName + 'の登録履歴を確認できませんでした。年間TOPアーティストは過去成績の表彰ではなく、次の一年にこれから聴く対象を定める制度です。数値から理由を捏造せず、今後深掘りしたい意図を選出理由として記録してください。';
     }
     const related = candidate.relatedSongs.map(song => '「' + song.title + '」' + song.days + '日間').join('、');
     const prior = candidate.priorDays
@@ -338,7 +367,7 @@
       : 'DataBank上で参照できる過年度実績はまだ少ないため、過去の実績については断定していません。';
     return year + '年のDataBankでは' + candidate.songs + '曲が登場し、合計' + candidate.days + '日間、' + candidate.activeMonths + 'か月にわたって在籍しました。' +
       (related ? '記録を支えた主な曲は' + related + 'です。' : '') + prior +
-      'これらは登録日数・登録曲数・年間の安定性を示す客観的な根拠です。個人的評価はDataBankから推測せず、最終選出は管理者判断として扱います。';
+      'これらの数値は過去の接点を確認する参考情報であり、順位や実績を理由に選出するものではありません。年間TOPアーティストは、次の一年に意識して聴き、まだ記録されていない魅力を発見する対象として管理者が決定します。';
   }
 
   function mergeTopArtistTerms(saved) {
@@ -350,13 +379,15 @@
       const inheritDecision = !!(base.artists.length && extraArtists && !extraArtists.length);
       const decidedAt = Date.parse(base.decidedAt || '');
       const updatedAt = Date.parse(extra.updatedAt || '');
+      const sameDecision = !!(extraArtists && extraArtists.length === base.artists.length && extraArtists.every((artist, index) => normalize(artist) === normalize(base.artists[index])));
       const preferBaseDecision = inheritDecision || (base.artists.length && Number.isFinite(decidedAt) && Number.isFinite(updatedAt) && updatedAt < decidedAt);
+      const preferBaseReasons = preferBaseDecision || (sameDecision && Number.isFinite(decidedAt) && (!Number.isFinite(updatedAt) || updatedAt < decidedAt));
       merged[year] = {
         ...base,
         ...extra,
         artists: preferBaseDecision ? base.artists.slice() : (extraArtists && extraArtists.length ? extraArtists : base.artists.slice()),
         note: preferBaseDecision ? base.note : (extra.note === undefined ? base.note : extra.note),
-        reasons: preferBaseDecision ? { ...(extra.reasons || {}), ...(base.reasons || {}) } : { ...(base.reasons || {}), ...(extra.reasons || {}) }
+        reasons: preferBaseReasons ? { ...(extra.reasons || {}), ...(base.reasons || {}) } : { ...(base.reasons || {}), ...(extra.reasons || {}) }
       };
     });
     Object.keys(saved || {}).forEach(year => {

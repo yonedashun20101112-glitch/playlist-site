@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261218-wanima-v14';
+const CACHE_NAME = 'dsl-shell-20261222-automatic-awards-v15';
 const SHELL = [
   './',
   'index.html',

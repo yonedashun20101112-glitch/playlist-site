@@ -5,7 +5,7 @@
   const KEYS = { session:'dslAdminDeviceSessionV1', sessionInfo:'dslAdminDeviceInfoV1', spotify:'dslAdminSpotifyV1', clientId:'dslAdminSpotifyClientId', migration:'dslAdminMigrationV1', errors:'dslAdminErrorsV1', handoff:'dslAdminSpotifyHandoff' };
   const $ = id => document.getElementById(id);
   const state = { tracks:[], sessions:[], currentSessionId:'', view:'dashboard', songFilter:'active', search:'', loadedAt:'', migrationRunning:false, migrationStop:false, refreshPromise:null, lastRefreshAt:0 };
-  const titles = { dashboard:['OVERVIEW','ダッシュボード'], songs:['LIBRARY','楽曲管理'], playlists:['SPOTIFY','プレイリスト管理'], data:['DATABANK','データ管理'], awards:['CEREMONY','DSL AWARDS'], settings:['SYSTEM','システム設定'] };
+  const titles = { dashboard:['OVERVIEW','ダッシュボード'], songs:['LIBRARY','楽曲管理'], playlists:['SPOTIFY','プレイリスト管理'], data:['DATABANK','データ管理'], awards:['ANNUAL POLICY','年間方針'], settings:['SYSTEM','システム設定'] };
   const read = (key,fallback=null) => { try { const v=JSON.parse(localStorage.getItem(key)); return v===null?fallback:v } catch(e){ return fallback } };
   const write = (key,value) => localStorage.setItem(key,JSON.stringify(value));
   const esc = value => String(value??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
