@@ -20,7 +20,7 @@
   };
 
   const timings = {
-    intro: window.DSL_CHRISTMAS_ACTIVE ? 3000 : 1500,
+    intro: 1500,
     finalHold: 420
   };
 
@@ -112,10 +112,9 @@
       return;
     }
 
-    if (window.DSL_CHRISTMAS_ACTIVE) {
+    if (document.documentElement.classList.contains("dsl-logo-opening-active")) {
       root.classList.remove("is-waiting", "is-final", "is-intro", "is-dismissed");
-      root.classList.add("is-christmas");
-      await wait(timings.intro);
+      await wait(3000);
       dismiss();
       sessionStorage.setItem("dslHeroPlayed", "1");
       return;

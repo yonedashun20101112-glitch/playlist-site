@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-20261222-automatic-awards-v15';
+const CACHE_NAME = 'dsl-shell-2027-logo-v16';
 const SHELL = [
   './',
   'index.html',
@@ -19,6 +19,15 @@ const SHELL = [
   'streaming-services.js',
   'data-sync.js',
   'site.webmanifest',
+  'site-2027.webmanifest',
+  'branding.js',
+  'dsl-hero.css?v=2027-logo',
+  'dsl-hero.js?v=2027-logo',
+  'dsl-2027-32.png',
+  'dsl-2027-180.png',
+  'dsl-2027-192.png',
+  'dsl-2027-512.png',
+  'dsl-2027-1024.png',
   'icon-192.png',
   'icon-512.png'
 ];

@@ -593,18 +593,13 @@
     transition-duration: .01ms !important;
   }
 }
-/* Seasonal opening: enabled by the date switch in index.html. */
-.dsl-christmas-date .dsl-movie .dsl-movie__noise,
-.dsl-christmas-date .dsl-movie .dsl-movie__glow,
-.dsl-christmas-date .dsl-movie .dsl-active-covers,
-.dsl-christmas-date .dsl-movie .dsl-movie__footer,
-.dsl-movie.is-christmas .dsl-movie__noise,
-.dsl-movie.is-christmas .dsl-movie__glow,
-.dsl-movie.is-christmas .dsl-active-covers,
-.dsl-movie.is-christmas .dsl-movie__footer{display:none!important}
-.dsl-christmas-date .dsl-movie .dsl-movie__stage,.dsl-movie.is-christmas .dsl-movie__stage{display:grid;place-items:center}
-.dsl-christmas-date .dsl-movie .dsl-movie__stage>:not(.dsl-christmas-opening),.dsl-movie.is-christmas .dsl-movie__stage>:not(.dsl-christmas-opening){display:none!important}
-.dsl-christmas-opening{display:none;width:min(72vw,520px);height:min(72vw,520px);max-height:74vh;object-fit:contain;border-radius:min(9vw,54px);box-shadow:0 24px 80px rgba(0,0,0,.52);animation:dslChristmasIn .7s ease both}
-.dsl-christmas-date .dsl-christmas-opening,.dsl-movie.is-christmas .dsl-christmas-opening{display:block}
-@keyframes dslChristmasIn{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
-@media(max-width:640px){.dsl-christmas-opening{width:min(86vw,430px);height:min(86vw,430px);border-radius:min(12vw,48px)}}
+/* Keep the skip control, but show only the seasonal artwork in the stage. */
+.dsl-logo-opening-active .dsl-movie__noise,
+.dsl-logo-opening-active .dsl-movie__glow,
+.dsl-logo-opening-active .dsl-active-covers,
+.dsl-logo-opening-active .dsl-movie__footer,
+.dsl-logo-opening-active .dsl-movie__stage>:not(.dsl-opening-logo){display:none!important}
+.dsl-logo-opening-active .dsl-movie__stage{display:grid;place-items:center}
+.dsl-opening-logo{display:none;width:min(84vw,520px,74vh);height:auto;aspect-ratio:1;object-fit:contain;border-radius:10%;box-shadow:0 24px 80px rgba(0,0,0,.52)}
+.dsl-logo-opening-active .dsl-opening-logo[src]{display:block;animation:dslLogoIn .7s ease both}
+@keyframes dslLogoIn{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
