@@ -193,9 +193,10 @@
   width: 100%;
 }
 
-.registration-end-disclosure select {
-  max-height: 116px;
-}
+.end-track-list { max-height: 13rem; overflow-y: auto; color: #d4d4d8; font-size: 12px; }
+.end-track-list label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-bottom: 1px solid #27272a; cursor: pointer; }
+.end-track-list input[type="checkbox"] { flex: none; width: 18px; height: 18px; accent-color: #f472b6; }
+.end-track-list label:has(:checked) { background: #30202c; color: #fff; }
 
 .public-admin-tools {
   display: flex;

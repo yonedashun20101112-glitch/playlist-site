@@ -35,6 +35,7 @@ async function main() {
       if(text.includes('script.google.com')){
         let body={};try{body=JSON.parse(options.body||'{}')}catch(error){}
         if(body.action==='adminStatus')return Promise.resolve(new Response(JSON.stringify({status:'success',authenticated:true,sessions:[],currentSessionId:'ui-test'}),{status:200}));
+        if(body.action==='endTracks'){window.__endRows=body.rows;return Promise.resolve(Response.json({status:'success',updated:body.rows}));}
         if(text.includes('action=getData')){const rows=[Array(21).fill(''),Array(21).fill(''),Array(21).fill('')];return Promise.resolve(new Response(JSON.stringify({status:'success',tracks2025:rows,tracks2026:rows}),{status:200}));}
       }
       return originalFetch(url,options);
@@ -52,6 +53,22 @@ async function main() {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
   const mobile = JSON.parse((await evaluate(`JSON.stringify((()=>{const a=document.getElementById('public75PlaylistButton'),b=document.getElementById('publicDatePlaylistButton'),panel=document.querySelector('.chronical-card');return {a:a&&a.getBoundingClientRect().height,b:b&&b.getBoundingClientRect().height,overflow:panel&&panel.scrollWidth>panel.clientWidth}})())`)).result.result.value);
   if (mobile.a < 44 || mobile.b < 44 || mobile.overflow) throw new Error('Mobile playlist controls are not touch-safe: '+JSON.stringify(mobile));
+
+  const ending = await evaluate(`(async()=>{
+    const year=document.getElementById('inputYear').value, list=document.getElementById('inputOut');
+    const song={year,title:'同名テスト',artist:'テスト',removedDate:'Active',rawReg:'12/01',regDate:year+'/12/01'};
+    tracks=[{...song,sourceIndex:4},{...song,sourceIndex:5}];
+    const count=()=>document.getElementById('registrationEndSelectionCount').textContent;
+    const click=i=>list.querySelectorAll('label')[i].click();
+    updateOut();const counts=[count()];click(0);counts.push(count());click(1);counts.push(count());
+    window.DSL_SET_INLINE_ADMIN_ACCESS(true);counts.push(count());
+    tracks.push({...song,sourceIndex:6});updateOut();counts.push(count());click(0);counts.push(count());
+    const button=document.getElementById('inlineEndTracksButton'),caption=button.textContent;
+    window.alert=()=>{};await button.onclick();counts.push(count());
+    return {counts,caption,rows:window.__endRows.map(row=>row.row)};
+  })()`);
+  const end = ending.result.result.value;
+  if (!end || end.counts.join(',') !== [0,1,2,2,2,1,0].map(n=>n+'曲選択中').join(',') || end.caption !== '1曲を登録終了' || end.rows.join(',') !== '5') throw new Error('Inline end selection failed: '+JSON.stringify(end||ending.result.exceptionDetails));
 
   await evaluate(`localStorage.removeItem('dslAdminDeviceSessionV1')`);
   await send('Page.navigate', { url: siteUrl + '/?ui-public=1' });

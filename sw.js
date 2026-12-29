@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-2027-logo-v16';
+const CACHE_NAME = 'dsl-shell-end-selection-v17';
 const SHELL = [
   './',
   'index.html',
@@ -15,12 +15,13 @@ const SHELL = [
   'awards.css',
   'migration-matcher.js',
   'spotify-playlists.js',
-  'streaming-services.css',
-  'streaming-services.js',
+  'streaming-services.css?v=20261230-end-selection',
+  'streaming-services.js?v=20261230-end-selection',
   'data-sync.js',
   'site.webmanifest',
   'site-2027.webmanifest',
   'branding.js',
+  'end-selection.js',
   'dsl-hero.css?v=2027-logo',
   'dsl-hero.js?v=2027-logo',
   'dsl-2027-32.png',
