@@ -284,10 +284,11 @@
   };
 
   const buildTracksBeforeStreaming = buildTracks;
-  buildTracks = function (csv2025, csv2026) {
-    buildTracksBeforeStreaming(csv2025, csv2026);
+  buildTracks = function (csv2025, csv2026, csv2027 = '') {
+    buildTracksBeforeStreaming(csv2025, csv2026, csv2027);
     attachOptionalColumns(csv2025, '2025');
     attachOptionalColumns(csv2026, '2026');
+    attachOptionalColumns(csv2027, '2027');
     rebuildMasters();
   };
 
@@ -315,6 +316,12 @@
 
   const getTextBeforeStreaming = getText;
   let publicDataPromise = null;
+  window.DSL_PUBLIC_2027_CSV = async function () {
+    if (!DSL_YEAR_RESET.started()) return '';
+    const data = await publicDataPromise;
+    if (!data) throw new Error('2027年度のデータを取得できませんでした。');
+    return rowsToCsv(data.tracks2027);
+  };
   window.DSL_INVALIDATE_PUBLIC_DATA = function () {
     publicDataPromise = null;
   };

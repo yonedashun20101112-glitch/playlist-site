@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-end-selection-v17';
+const CACHE_NAME = 'dsl-shell-year-reset-v18';
 const SHELL = [
   './',
   'index.html',
@@ -7,7 +7,7 @@ const SHELL = [
   'admin.css',
   'admin-awards.css',
   'admin-responsive.css',
-  'admin.js',
+  'admin.js?v=reset2027',
   'admin-awards.js',
   'song-identity.js',
   'awards-engine.js',
@@ -16,11 +16,12 @@ const SHELL = [
   'migration-matcher.js',
   'spotify-playlists.js',
   'streaming-services.css?v=20261230-end-selection',
-  'streaming-services.js?v=20261230-end-selection',
-  'data-sync.js',
+  'streaming-services.js?v=reset2027',
+  'data-sync.js?v=reset2027',
   'site.webmanifest',
   'site-2027.webmanifest',
   'branding.js',
+  'year-reset.js',
   'end-selection.js',
   'dsl-hero.css?v=2027-logo',
   'dsl-hero.js?v=2027-logo',

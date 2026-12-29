@@ -7,6 +7,20 @@
   let refreshPromise = null;
   let lastFetchAt = 0;
 
+  function switchRegistrationYear() {
+    const select = document.getElementById('inputYear');
+    if (!DSL_YEAR_RESET.started() || select.querySelector('[value="2027"]')) return;
+    select.add(new Option('2027年度', '2027'), 0);
+    select.value = '2027';
+    const previous = document.getElementById('year-2026');
+    const next = previous.cloneNode(false);
+    next.id = 'year-2027';
+    next.dataset.year = next.textContent = '2027';
+    next.onclick = () => { yearFilter = '2027'; monthFilter = 'all'; renderTable(); };
+    previous.after(next);
+    updateOut();
+  }
+
   function setSyncStatus(text, updatedAt) {
     const element = document.getElementById('sync');
     if (!element) return;
@@ -17,6 +31,7 @@
   }
 
   init = async function refreshPublicData(options = {}) {
+    switchRegistrationYear();
     const force = !!options.force;
     const initial = !tracks.length;
     if (refreshPromise) return refreshPromise;
@@ -33,7 +48,7 @@
           getText(URLS.y2025),
           getText(URLS.y2026)
         ]);
-        buildTracks(data2025, data2026);
+        buildTracks(data2025, data2026, await window.DSL_PUBLIC_2027_CSV());
         localStorage.setItem('tracks', JSON.stringify(tracks));
         lastFetchAt = Date.now();
         window.DSL_LAST_DATA_UPDATE_AT = lastFetchAt;
@@ -53,9 +68,17 @@
           } catch (storageError) {
             tracks = [];
           }
-          rebuildMasters();
-          renderAll();
         }
+        for (const t of tracks) {
+          const end = DSL_YEAR_RESET.endDate(t.year, t.removedDate);
+          if (end !== t.removedDate) {
+            t.removedDate = end;
+            t.rawRem = '12/31';
+            t.days = daysBetween(parseDate(t.regDate), parseDate(end));
+          }
+        }
+        rebuildMasters();
+        renderAll();
         setSyncStatus(initial && tracks.length ? '保存データ' : '更新失敗');
         return false;
       } finally {
@@ -207,5 +230,9 @@
   document.addEventListener('DOMContentLoaded', () => {
     installControls();
     verifyAdminSession();
+    const untilReset = DSL_YEAR_RESET.boundary - Date.now();
+    if (untilReset > 0 && untilReset < 2147483647) {
+      setTimeout(() => init({ force: true, reason: 'year-reset' }), untilReset);
+    }
   });
 })();
