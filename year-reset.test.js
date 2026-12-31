@@ -33,6 +33,18 @@ for (const storedEnd of ['', '2026/12/31']) {
 }
 console.log('Year reset boundary and public history tests passed');
 
+require('node:test')('active day label leaves literal song and artist names intact', () => {
+  const song = {dataset:{songTitle:'1000日間',songArtist:'乃紫'}};
+  const nodes = ['1000日間','乃紫','1日間'].map((nodeValue,i)=>({
+    nodeValue,parentElement:{closest:s=>s==='[data-song-title]'?song:i===2}
+  }));
+  let i=-1;
+  const ctx={document:{createTreeWalker:()=>({nextNode:()=>++i<nodes.length,get currentNode(){return nodes[i]}})},NodeFilter:{SHOW_TEXT:4}};
+  vm.runInNewContext(html.slice(html.indexOf('function replaceDayTerm('),html.indexOf('function normalizeDurationTerms(')),ctx);
+  ctx.replaceDayTerm({},'日間','日目');
+  assert.deepEqual(nodes.map(n=>n.nodeValue),['1000日間','乃紫','1日目']);
+});
+
 require('node:test')('2027 data falls back only for missing API year, retaining row and column identity', async () => {
   const source = fs.readFileSync(__dirname+'/streaming-services.js','utf8');
   const start = source.indexOf('function rowsToCsv(');

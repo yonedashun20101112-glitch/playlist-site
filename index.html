@@ -1003,6 +1003,9 @@ function replaceDayTerm(root,from,to){
   while(walker.nextNode())nodes.push(walker.currentNode);
   const pattern=new RegExp(`(\\d+(?:\\.\\d+)?)${from}`,'g');
   nodes.forEach(node=>{
+    const song=node.parentElement.closest('[data-song-title]');
+    if(song && !node.parentElement.closest('.font-digital') &&
+       [song.dataset.songTitle,song.dataset.songArtist].includes(node.nodeValue.trim()))return;
     node.nodeValue=node.nodeValue.replace(pattern,`$1${to}`);
   });
 }
