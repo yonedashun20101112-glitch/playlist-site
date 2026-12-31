@@ -208,7 +208,7 @@
   }
 
   function attachOptionalColumns(csvText, year) {
-    const rows = csv(csvText);
+    const rows = csv(csvText, true);
     rows.slice(1).forEach((columns, index) => {
       const row = tracks.find(item => item.year === year && item.sourceIndex === index + 2);
       if (!row) return;
@@ -319,8 +319,23 @@
   window.DSL_PUBLIC_2027_CSV = async function () {
     if (!DSL_YEAR_RESET.started()) return '';
     const data = await publicDataPromise;
-    if (!data) throw new Error('2027年度のデータを取得できませんでした。');
-    return rowsToCsv(data.tracks2027);
+    if (Array.isArray(data?.tracks2027)) return rowsToCsv(data.tracks2027);
+
+    // Older deployments accept writes by year but omit 2027 from getData.
+    const url = new URL('https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq');
+    url.search = new URLSearchParams({
+      gid: '1317897959', headers: '0', tqx: 'out:csv',
+      tq: 'select A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,S,T,U',
+      _: String(Date.now())
+    });
+    const response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+    if (!response.ok) throw new Error('2027年度のシートを取得できませんでした。');
+    const rows = csv(await response.text(), true);
+    if (rows[0]?.[0] !== '2027' || rows[1]?.[0] !== 'Title' || rows[1]?.[1] !== 'Artist') {
+      throw new Error('2027年度のシート形式を確認できませんでした。');
+    }
+    // Q and R are intentionally not requested. Keep the original A:U column positions.
+    return rowsToCsv(rows.map(row => [...row.slice(0, 16), '', '', ...row.slice(16)]));
   };
   window.DSL_INVALIDATE_PUBLIC_DATA = function () {
     publicDataPromise = null;

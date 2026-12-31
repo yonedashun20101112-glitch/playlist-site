@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dsl-shell-year-reset-v18';
+const CACHE_NAME = 'dsl-shell-year-source-v19';
 const SHELL = [
   './',
   'index.html',
@@ -16,7 +16,7 @@ const SHELL = [
   'migration-matcher.js',
   'spotify-playlists.js',
   'streaming-services.css?v=20261230-end-selection',
-  'streaming-services.js?v=reset2027',
+  'streaming-services.js?v=sheet2027',
   'data-sync.js?v=reset2027',
   'site.webmanifest',
   'site-2027.webmanifest',

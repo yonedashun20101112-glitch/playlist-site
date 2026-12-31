@@ -32,3 +32,39 @@ for (const storedEnd of ['', '2026/12/31']) {
   assert.equal(fresh.year,'2027');
 }
 console.log('Year reset boundary and public history tests passed');
+
+require('node:test')('2027 data falls back only for missing API year, retaining row and column identity', async () => {
+  const source = fs.readFileSync(__dirname+'/streaming-services.js','utf8');
+  const start = source.indexOf('function rowsToCsv(');
+  const stop = source.indexOf('window.DSL_INVALIDATE_PUBLIC_DATA');
+  let requests = 0, body;
+  const sandbox = vm.createContext({...context, URL, URLSearchParams, window:{}, SHEET_ID:'example', getText(){},
+    DSL_YEAR_RESET:{started:()=>true,endDate:reset.endDate},
+    fetch:async url=>{
+      requests++;
+      assert.equal(url.searchParams.get('gid'),'1317897959');
+      assert.equal(url.searchParams.get('tq'),'select A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,S,T,U');
+      return {ok:true,text:async()=>body};
+    }
+  });
+  vm.runInContext(html.match(/^function csv\(.*$/m)[0]+'\n'+parser+'\n'+source.slice(start,stop),sandbox);
+  const read = sandbox.window.DSL_PUBLIC_2027_CSV;
+  vm.runInContext('publicDataPromise = {tracks2027:[]}',sandbox);
+  assert.equal(await read(),'');
+  vm.runInContext('publicDataPromise = {tracks2027:[["2027"]]}',sandbox);
+  assert.equal(await read(),'2027');
+  assert.equal(requests,0);
+  vm.runInContext('publicDataPromise = {}',sandbox);
+  const track = Array(19).fill('');
+  Object.assign(track,{0:'1000日間',1:'乃紫',6:'01/01',16:'ISRC',17:'Album',18:'12345'});
+  body=sandbox.rowsToCsv([['2027'],['Title','Artist'],['※sample'],Array(19).fill(''),track]);
+  const value=await read();
+  assert.equal(requests,1);
+  assert.deepEqual(Array.from(sandbox.csv(value,true)[4].slice(16)),['','','ISRC','Album','12345']);
+  sandbox.buildTracks('','',value);
+  assert.equal(sandbox.tracks.length,1);
+  assert.equal(sandbox.tracks[0].sourceIndex,5);
+  assert.equal(sandbox.tracks[0].removedDate,'Active');
+  body='<html>sign in</html>';
+  await assert.rejects(read(),/シート形式/);
+});
