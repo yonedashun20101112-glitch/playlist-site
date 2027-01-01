@@ -71,7 +71,6 @@
       url: candidate.url || candidate.spotifyUrl || '',
       isrc: String(candidate.isrc || '').toUpperCase(),
       album: candidate.album && candidate.album.name || candidate.album || '',
-      durationMs: Number(candidate.durationMs || candidate.duration_ms) || 0,
       popularity: Number(candidate.popularity) || 0
     };
   }
@@ -83,14 +82,11 @@
     const conflict = versionConflict((target.title || '') + ' ' + (target.album || ''), item.name + ' ' + item.album);
     const isrcExact = !!target.isrc && String(target.isrc).toUpperCase() === item.isrc;
     const albumExact = !!target.album && normalize(target.album) === normalize(item.album);
-    const durationDifference = target.durationMs && item.durationMs ? Math.abs(Number(target.durationMs) - item.durationMs) : null;
     let points = (title.exact ? 55 : title.base ? 46 : 0) + (artist ? 35 : 0);
     if (isrcExact) points += 50;
     if (albumExact) points += 8;
-    if (durationDifference !== null && durationDifference <= 2500) points += 8;
-    else if (durationDifference !== null && durationDifference <= 6000) points += 4;
     if (conflict) points -= 70;
-    return { ...item, score: Math.max(0, points), titleExact: title.exact, titleBase: title.base, artistExact: artist, versionConflict: conflict, isrcExact, albumExact, durationDifference };
+    return { ...item, score: Math.max(0, points), titleExact: title.exact, titleBase: title.base, artistExact: artist, versionConflict: conflict, isrcExact, albumExact };
   }
 
   function groupCandidates(candidates, target) {
