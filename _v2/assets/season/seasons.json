@@ -1,0 +1,58 @@
+{
+  "year": 2027,
+  "timezone": "Asia/Tokyo",
+  "endInclusive": true,
+  "default": "default.png",
+  "seasons": [
+    {
+      "file": "new-year.png",
+      "start": "2027-01-01",
+      "end": "2027-01-05"
+    },
+    {
+      "file": "valentine.png",
+      "start": "2027-02-05",
+      "end": "2027-02-15"
+    },
+    {
+      "file": "spring.png",
+      "start": "2027-03-05",
+      "end": "2027-03-15"
+    },
+    {
+      "file": "spring.png",
+      "start": "2027-04-05",
+      "end": "2027-04-15"
+    },
+    {
+      "file": "rainy-season.png",
+      "start": "2027-06-15",
+      "end": "2027-06-25"
+    },
+    {
+      "file": "midsummer.png",
+      "start": "2027-07-15",
+      "end": "2027-07-25"
+    },
+    {
+      "file": "midsummer.png",
+      "start": "2027-08-21",
+      "end": "2027-08-31"
+    },
+    {
+      "file": "autumn.png",
+      "start": "2027-09-15",
+      "end": "2027-09-25"
+    },
+    {
+      "file": "halloween.png",
+      "start": "2027-10-22",
+      "end": "2027-11-01"
+    },
+    {
+      "file": "christmas.png",
+      "start": "2027-12-10",
+      "end": "2027-12-25"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+:root { color-scheme: light; font: 16px/1.5 -apple-system,BlinkMacSystemFont,"Yu Gothic UI",sans-serif; color: #202523; background: #fbfdfa }
+* { box-sizing: border-box }
+body { margin: 0 }
+header,main { width: min(100%,60rem); margin: 0 auto; padding: 1rem max(1rem,env(safe-area-inset-left)) }
+header,nav,.brand,.filters,.commands,.rows li { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap }
+header { justify-content: space-between; border-bottom: 1px solid #c4d2ca }
+a { color: #125d47 }
+.brand { font-weight: 700; text-decoration: none; color: #202523 }
+h1 { font-size: 1.65rem; margin: .75rem 0 }
+h2 { font-size: 1.2rem }
+[role=status]:not(:empty) { padding: .5rem .75rem; border-left: 3px solid #698a78; background: #eff4ef }
+button,input,select { font: inherit; border: 1px solid #a9b8af; border-radius: 5px; padding: .45rem .7rem; min-height: 2.75rem; color: inherit; background: white }
+button { cursor: pointer; font-weight: 600 }
+button:disabled { opacity: .65; cursor: wait }
+.primary { color: white; background: #126448; border-color: #126448 }
+label,.rows small,.rows span { display: block }
+label { color: #34453b; font-weight: 600 }
+input,select { display: block; max-width: 100%; margin-top: .2rem }
+form { max-width: 38rem }
+form input { width: 100% }
+form label,.commands { margin-block: .75rem }
+.filters { align-items: end }
+.filters label:last-child { flex: 1 1 12rem }
+.rows { list-style: none; padding: 0 }
+.rows li { justify-content: space-between; padding: .75rem 0; border-top: 1px solid #c4d2ca }
+.rows li[hidden] { display: none }
+.rows li > div:first-child { flex: 1 1 14rem; min-width: 0 }
+.rows small { color: #52605a }
+li,p,dd { overflow-wrap: anywhere }
+dt { margin-top: .5rem; font-weight: 600 }
+dd { margin: 0 }
+@media (max-width: 36rem) { nav { width: 100%; justify-content: space-between } }
