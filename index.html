@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="referrer" content="no-referrer">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.mzstatic.com https://i.scdn.co https://*.spotifycdn.com https://toolbox.marketingtools.apple.com; media-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self' https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9QHzBHtKUd23WjZ6Cnsh-NqLONHeqP5s_OsqcNaQ-uB/exec https://script.googleusercontent.com https://open.spotify.com/oembed; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-R8ZKHwGQ/wW7r9vRGEELvggYbf6fk1Mw7qFlpTsNkpE='; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.mzstatic.com https://i.scdn.co https://*.spotifycdn.com https://toolbox.marketingtools.apple.com; media-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self' https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9QHzBHtKUd23WjZ6Cnsh-NqLONHeqP5s_OsqcNaQ-uB/exec https://script.googleusercontent.com https://open.spotify.com/oembed; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
     <meta name="dsl-production-api" content="https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9QHzBHtKUd23WjZ6Cnsh-NqLONHeqP5s_OsqcNaQ-uB/exec">
     <meta
       name="viewport"
@@ -14,21 +14,54 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="DSL">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="modulepreload" href="./_v2/app.65287106ea977a12.mjs">
     <link rel="icon" href="./dsl-2027-32.png" />
     <link rel="manifest" href="./site-2027.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="./dsl-2027-180.png" />
     <style id="pages-critical">html[data-pages-production] #opening:not([data-requested]){display:none}:root{color:#202523;background:#f6fbf8;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color-scheme:light}*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh}a{color:inherit;text-decoration:none}body>header{background:#f7fcf8;padding:env(safe-area-inset-top,0px) max(20px,env(safe-area-inset-right,0px)) 0 max(20px,env(safe-area-inset-left,0px))}.top{max-width:1120px;margin:auto;height:58px;display:flex;align-items:center;justify-content:space-between}.brand{display:inline-flex;align-items:center;min-height:44px}.brand img{display:block;width:105px;height:auto}.dock{position:fixed;z-index:4;inset-inline:0;bottom:0;height:calc(66px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;padding:5px max(4px,env(safe-area-inset-right,0px)) calc(5px + env(safe-area-inset-bottom,0px)) max(4px,env(safe-area-inset-left,0px));background:#fff;box-shadow:0 -1px 0 #253b3017}.dock a{flex:1 1 0;min-width:44px;min-height:44px;max-width:128px;display:grid;grid-template-rows:25px auto;place-content:center;justify-items:center;gap:2px;color:#52605a;font:500 11px/1.25 system-ui,sans-serif}.dock i{display:grid;place-items:center;width:25px;height:25px}.dock svg{display:block}:focus-visible{outline:2px solid #126448;outline-offset:2px}.pages-outline{max-width:1120px;margin:auto;padding:26px max(20px,env(safe-area-inset-right,0px)) calc(84px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}.pages-route{display:none}.pages-route:target,.pages-route#home{display:block}.pages-route:target~.pages-route#home{display:none}.pages-route h1{margin:0;color:#163f34;font-size:24px;line-height:1.3}.pages-route p{margin:16px 0;color:#52605a;font-size:14px}.pages-sleeve{display:grid;place-items:center;margin-top:16px;width:min(100%,420px);aspect-ratio:2.4;background:#e8f0eb;color:#597468;border-radius:4px}@media(min-width:900px){.top{height:71px}.brand img{width:132px}}
-html[data-pages-production] #opening[data-requested] {
-  position: relative;
-  inset: auto;
+html.opening-active { overflow: hidden; }
+html[data-pages-production] dialog#opening[open] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
   isolation: isolate;
-  z-index: 0;
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  place-items: center;
+  overflow: hidden;
+  background: #fff;
+  color: #163f34;
+  touch-action: manipulation;
+}
+html[data-pages-production] #opening::backdrop { background: #fff; }
+html[data-pages-production] #opening::after {
+  content: "";
+  position: absolute;
+  inset: -64px;
+  z-index: -1;
+  background: var(--opening-poster) center / cover;
+  filter: blur(48px);
+  opacity: .55;
+  pointer-events: none;
+}
+html[data-pages-production] #opening::before {
+  content: "DSL";
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  height: min(32vh, 250px);
-  overflow: hidden;
-  background: #e8faf4;
-  cursor: default;
+  background: transparent;
+  z-index: 0;
+  font: italic 750 52px/1 system-ui,sans-serif;
+  pointer-events: none;
 }
 html[data-pages-production] #opening .opening-logo,
 html[data-pages-production] #opening video {
@@ -39,26 +72,92 @@ html[data-pages-production] #opening video {
   object-fit: contain;
   pointer-events: none;
 }
+html[data-pages-production] #opening .opening-logo { position: relative; z-index: 1; animation: none; }
+html[data-pages-production] #opening video { position: absolute; inset: 0; z-index: 0; }
+html[data-pages-production] #opening video.has-frame { z-index: 2; }
 html[data-pages-production] #opening .skip {
   position: absolute;
-  bottom: 6px;
-  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom,0px));
+  right: calc(16px + env(safe-area-inset-right,0px));
   z-index: 3;
   min-width: 64px;
   min-height: 44px;
   border: 0;
+  border-radius: 4px;
+  padding: 8px 14px;
+  background: #f3fbf5;
+  color: #163f34;
+  font: 600 14px/1.3 system-ui,sans-serif;
   cursor: pointer;
 }
 </style>
-    <link rel="stylesheet" id="pages-style" media="print" fetchpriority="high" href="./_v2/app.6f32121e305e0770.css">
+    <link rel="stylesheet" id="pages-style" media="print" fetchpriority="high" href="./_v2/app.ac2e37fe3ed06950.css">
     
     
     
     
     
-  <meta name="dsl-production-version" content="b2caea022a17492e8be2">
+  <meta name="dsl-production-version" content="721a77b767c2c5c27309">
   </head>
   <body>
+    <script>(function startHomeOpening(eligible, show) {
+  if (self !== top || document.hidden || document.prerendering || !eligible(location)) return;
+  const key = "dsl.production/opening/1:/playlist-site/";
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch { return; }
+  show();
+})(function isOpeningHome({pathname, hash, search}) {
+  if (!["/playlist-site/", "/playlist-site/index.html"].includes(pathname) || !["", "#home"].includes(hash)) return false;
+  if (!search) return true;
+  // Only canonical, bounded ASCII fields. Never persist, render, forward or log their values.
+  if (search.length > 320 || !/^\?[a-z_]+=[A-Za-z0-9._~-]+(?:&[a-z_]+=[A-Za-z0-9._~-]+){0,3}$/.test(search)) return false;
+  const seen = new Set();
+  for (const [key,value] of new URLSearchParams(search)) {
+    if (seen.has(key) || (key === "v" ? !/^[a-f\d]{7,40}$/i.test(value) :
+      !["utm_source","utm_medium","utm_campaign"].includes(key) || !/^[A-Za-z0-9][A-Za-z0-9._~-]{0,63}$/.test(value))) return false;
+    seen.add(key);
+  }
+  return true;
+},function createOpeningCover() {
+  const el = document.createElement("dialog");
+  if (typeof el.showModal !== "function") return;
+  el.id = "opening";
+  el.dataset.requested = "true";
+  el.setAttribute("aria-label", "オープニング");
+  const art = new Image();
+  art.className = "opening-logo"; art.alt = ""; art.dataset.season = "default";
+  art.src = "./_v2/assets/season/default.jpg";
+  el.style.setProperty("--opening-poster", 'url("' + art.src + '")');
+  const skip = document.createElement("button");
+  skip.type = "button"; skip.className = "skip"; skip.textContent = "スキップ";
+  skip.setAttribute("aria-label", "オープニングをスキップ");
+  el.append(art, skip);
+  document.body.prepend(el);
+  el.showModal();
+  document.documentElement.classList.add("opening-active");
+  const onHidden = () => { if (document.hidden) dismiss(); };
+  const dismiss = () => {
+    if (!el.isConnected) return;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onHidden);
+    window.removeEventListener("pagehide", dismiss);
+    window.removeEventListener("hashchange", dismiss);
+    el.dispatchEvent(new Event("openingend"));
+    el.close();
+    el.remove();
+    document.documentElement.classList.remove("opening-active");
+    if (document.activeElement === document.body) document.querySelector("main")?.focus({preventScroll:true});
+  };
+  const timer = setTimeout(dismiss, 3500);
+  el.dismissOpening = dismiss;
+  el.onclick = dismiss;
+  el.oncancel = e => { e.preventDefault(); dismiss(); };
+  document.addEventListener("visibilitychange", onHidden);
+  window.addEventListener("pagehide", dismiss);
+  window.addEventListener("hashchange", dismiss);
+});</script>
     <header>
       <div class="top">
         <a class="brand" href="#home" aria-label="Daily Sound Log ホーム"
@@ -71,14 +170,6 @@ html[data-pages-production] #opening .skip {
     <nav class="dock" aria-label="主要ページ" id="nav"><a href="#home" title="ホーム" aria-label="ホーム"><i><svg aria-hidden="true" focusable="false" data-glyph="home" data-variant="outline" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"><path d="m2.8 10.6 8.2-7.1a1.5 1.5 0 0 1 2 0l8.2 7.1 M5.1 9.1v10.3a1.1 1.1 0 0 0 1.1 1.1h3.5v-6.7h4.6v6.7h3.5a1.1 1.1 0 0 0 1.1-1.1V9.1"/></svg></i><span>HOME</span></a><a href="#library" title="ライブラリ" aria-label="ライブラリ"><i><svg aria-hidden="true" focusable="false" data-glyph="library" data-variant="outline" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"><path d="M4 7.6V5.2c0-1 .6-1.6 1.6-1.6h12.2 M3.2 11.3v6.3"/><rect x="6.9" y="7" width="14.1" height="13.8" rx="2.2"/><circle cx="14" cy="13.9" r="3.65"/></svg></i><span>LIBRARY</span></a><a href="#playlist" title="プレイリスト" aria-label="プレイリスト"><i><svg aria-hidden="true" focusable="false" data-glyph="playlist" data-variant="outline" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"><path d="M3 5.5h10.7 M3 10.7h8.2 M3 15.9h5.5 M17.1 17.9V6.7l4-1v3.1l-4 1"/><path d="M17.1 17.8c0 1.5-1.4 2.7-3.2 2.7-1.5 0-2.6-.8-2.6-2.1 0-1.5 1.5-2.7 3.2-2.7 1.6 0 2.6.8 2.6 2.1Z"/></svg></i><span>PLAYLIST</span></a><a href="#charts" title="ランキング" aria-label="ランキング"><i><svg aria-hidden="true" focusable="false" data-glyph="charts" data-variant="outline" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"><rect x="3.2" y="13.1" width="4" height="7.3" rx="1.2"/><rect x="9.95" y="8.1" width="4" height="12.3" rx="1.2"/><rect x="16.7" y="3.5" width="4" height="16.9" rx="1.2"/></svg></i><span>CHARTS</span></a><a href="#memories" title="メモリーズ" aria-label="メモリーズ"><i><svg aria-hidden="true" focusable="false" data-glyph="memories" data-variant="outline" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"><path d="M3.35 9.4a8.7 8.7 0 1 1 .35 6.3 M2.9 4.7v4.9h4.9 M12 7.2v5l3.7 2.1"/></svg></i><span>MEMORIES</span></a></nav>
     <aside id="toast" role="status" hidden></aside>
     <dialog id="dialog"><div id="dialog-body"></div></dialog>
-    <div
-      id="opening"
-      role="button"
-      tabindex="0"
-      aria-label="オープニングをスキップ"
-    >
-      <span class="skip">スキップ</span>
-    </div>
-    <script type="module" src="./_v2/start.8cac2fd7a26a3075.mjs"></script>
+    <script type="module" src="./_v2/start.4651852785ccdfca.mjs"></script>
   </body>
 </html>

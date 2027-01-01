@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9QHzBHtKUd23WjZ6Cnsh-NqLONHeqP5s_OsqcNaQ-uB/exec https://script.googleusercontent.com; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://script.google.com/macros/s/AKfycbywZMb1CizKnymz9K8_WimEY9QHzBHtKUd23WjZ6Cnsh-NqLONHeqP5s_OsqcNaQ-uB/exec https://script.googleusercontent.com https://accounts.spotify.com/api/token https://api.spotify.com/v1/tracks/ https://open.spotify.com/oembed https://itunes.apple.com/lookup; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>PLAYLIST 管理 | Daily Sound Log</title>
   <link rel="icon" href="./favicon.png">
   <link rel="stylesheet" href="./_v2/playlist-manage.b93898d0d340eb2a.css">
@@ -15,8 +15,10 @@
     <nav><a href="./#playlist">PLAYLIST に戻る</a><a href="./admin.html">管理画面・Spotify</a></nav></header>
   <main data-production-manager><h1>PLAYLIST 管理</h1>
     <p role="status" aria-live="polite"></p>
-    <section data-panel><button type="button" class="primary" data-cmd="refresh">年度台帳を開く</button></section>
+    <section data-panel><label>楽曲リンク<input type="text" inputmode="url" name="lookupLink" autocomplete="off" placeholder="Spotify / Apple Music"></label>
+      <div class="commands"><button type="button" class="primary" data-cmd="lookup">曲情報を取得</button></div></section>
+    <details data-device-settings hidden><summary>端末設定</summary><button type="button">この端末の管理認証を解除</button></details>
   </main>
-  <script type="module" src="./_v2/playlist-manage.dfa045ccff67cb0e.mjs"></script>
+  <script type="module" src="./_v2/playlist-manage.ae8e0162c3ae70de.mjs"></script>
 </body>
 </html>
