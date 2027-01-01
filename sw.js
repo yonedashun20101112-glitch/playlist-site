@@ -1,4 +1,4 @@
-// Daily Sound Log production 755a5159d29fba2be129
+// Daily Sound Log production 5a3c87d004825b9ed7e5
 // Network only. Never cache API, OAuth, media, navigations or error responses.
 self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", event => event.waitUntil((async () => {
